@@ -240,6 +240,35 @@ flutter pub get
 flutter build appbundle --release
 ```
 
+#### GitHub Releases
+
+Set the repository variable `ANDROID_APPLICATION_ID` in **Settings → Secrets
+and variables → Actions**. Use the same application ID and signing key for
+every update distributed through GitHub Releases.
+
+Add these repository secrets in the same settings page:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded keystore file |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
+
+Update `version` in `pubspec.yaml` and increment the build number after `+`
+for each release. After pushing the version commit, push its matching tag,
+for example `v1.0.0` for `1.0.0+1`:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The [Android release workflow](.github/workflows/android-release.yml) runs
+tests, verifies the APK signature, and publishes the APK and its SHA-256
+checksum in GitHub Releases. To retry, rerun the workflow or dispatch it
+against the existing version tag. Published releases are left intact.
+
 #### iOS
 
 ```bash
