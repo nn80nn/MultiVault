@@ -77,18 +77,29 @@ class AppDatabase extends _$AppDatabase {
     final dbFolder = await getApplicationDocumentsDirectory();
     final file = File(p.join(dbFolder.path, DbConstants.dbFileName));
 
-    return AppDatabase(
+    final database = AppDatabase(
       NativeDatabase.createInBackground(
         file,
         isolateSetup: () async {
           open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
         },
         setup: (db) {
+          if (Platform.isAndroid && db.select('PRAGMA cipher_version').isEmpty) {
+            throw StateError('SQLCipher is unavailable');
+          }
           db.execute("PRAGMA key = '$encryptionKey'");
           db.execute('PRAGMA journal_mode = WAL');
           db.execute('PRAGMA foreign_keys = ON');
         },
       ),
     );
+    try {
+      // Drift opens lazily. Read the schema before reporting a successful unlock.
+      await database.customSelect('SELECT count(*) FROM sqlite_master').getSingle();
+      return database;
+    } catch (_) {
+      await database.close();
+      rethrow;
+    }
   }
 }

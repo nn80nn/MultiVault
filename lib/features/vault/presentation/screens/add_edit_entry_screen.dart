@@ -52,39 +52,21 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
       try {
         final vaultRepository = ref.read(vaultRepositoryProvider);
         final entry = await vaultRepository.getEntryById(widget.entryId!);
+        if (!mounted) return;
 
         if (entry != null) {
           final encryptionService = ref.read(encryptionServiceProvider);
           final key = ref.read(encryptionKeyProvider);
 
-          String decryptedPassword = '';
-          String decryptedNotes = '';
-          String decryptedTotp = '';
-
-          if (key != null) {
-            try {
-              decryptedPassword = encryptionService.decryptText(
-                entry.encryptedPassword,
-                key,
-              );
-              if (entry.encryptedNotes != null) {
-                decryptedNotes = encryptionService.decryptText(
-                  entry.encryptedNotes!,
-                  key,
-                );
-              }
-              if (entry.encryptedTotpSecret != null) {
-                decryptedTotp = encryptionService.decryptText(
-                  entry.encryptedTotpSecret!,
-                  key,
-                );
-              }
-            } catch (e) {
-              if (mounted) {
-                context.showSnackBar('Error decrypting entry data', isError: true);
-              }
-            }
-          }
+          if (key == null) throw StateError('Vault is locked');
+          final decryptedPassword =
+              encryptionService.decryptText(entry.encryptedPassword, key);
+          final decryptedNotes = entry.encryptedNotes == null
+              ? ''
+              : encryptionService.decryptText(entry.encryptedNotes!, key);
+          final decryptedTotp = entry.encryptedTotpSecret == null
+              ? ''
+              : encryptionService.decryptText(entry.encryptedTotpSecret!, key);
 
           setState(() {
             _existingEntry = entry;
@@ -106,13 +88,12 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
             context.showSnackBar('Entry not found', isError: true);
           }
         }
-      } catch (e) {
+      } catch (_) {
+        if (!mounted) return;
         setState(() {
           _isLoading = false;
         });
-        if (mounted) {
-          context.showSnackBar('Error loading entry: $e', isError: true);
-        }
+        context.showSnackBar('Could not load this entry', isError: true);
       }
     }
   }
@@ -140,7 +121,7 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
           if (!_isLoading)
             IconButton(
               icon: const Icon(Icons.save),
-              onPressed: _saveEntry,
+              onPressed: isEditing && _existingEntry == null ? null : _saveEntry,
             ),
         ],
       ),
@@ -275,13 +256,16 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
                         final categories = snapshot.data!;
 
                         return DropdownButtonFormField<String>(
-                          value: _selectedCategoryId,
+                          initialValue: _selectedCategoryId,
                           decoration: const InputDecoration(
                             labelText: 'Category',
                             prefixIcon: Icon(Icons.category),
                             border: OutlineInputBorder(),
                           ),
                           hint: const Text('Select a category'),
+                          validator: (id) => id == null
+                              ? 'Choose a category'
+                              : null,
                           items: categories.map((category) {
                             return DropdownMenuItem<String>(
                               value: category.id,
@@ -322,7 +306,7 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
                       width: double.infinity,
                       height: 50,
                       child: FilledButton.icon(
-                        onPressed: _saveEntry,
+                        onPressed: isEditing && _existingEntry == null ? null : _saveEntry,
                         icon: const Icon(Icons.save),
                         label: Text(isEditing ? 'Update Entry' : 'Save Entry'),
                       ),
@@ -337,7 +321,7 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
   Future<void> _showPasswordGenerator() async {
     final generatedPassword = await GeneratorScreen.showAsBottomSheet(context);
 
-    if (generatedPassword != null && generatedPassword.isNotEmpty) {
+    if (mounted && generatedPassword != null && generatedPassword.isNotEmpty) {
       setState(() {
         _passwordController.text = generatedPassword;
       });
@@ -345,7 +329,8 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
   }
 
   Future<void> _saveEntry() async {
-    if (!_formKey.currentState!.validate()) {
+    if (_isLoading || (widget.entryId != null && _existingEntry == null) ||
+        !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -356,6 +341,12 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
     try {
       final vaultRepository = ref.read(vaultRepositoryProvider);
 
+      final categoryId = _selectedCategoryId;
+      if (categoryId == null) {
+        context.showSnackBar('Choose a category', isError: true);
+        setState(() => _isLoading = false);
+        return;
+      }
       final now = DateTime.now();
 
       // Parse TOTP secret - support otpauth:// URIs
@@ -367,6 +358,11 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
         } else {
           totpSecret = totpInput;
         }
+        if (totpSecret == null || GenerateTotp()(totpSecret) == null) {
+          context.showSnackBar('Enter a valid TOTP secret', isError: true);
+          setState(() => _isLoading = false);
+          return;
+        }
       }
 
       final entry = PasswordEntry(
@@ -377,7 +373,9 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
         url: _urlController.text.trim().isEmpty ? null : _urlController.text.trim(),
         encryptedNotes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
         encryptedTotpSecret: totpSecret,
-        categoryId: _selectedCategoryId ?? 'general',
+        categoryId: categoryId,
+        customFields: _existingEntry?.customFields,
+        faviconUrl: _existingEntry?.faviconUrl,
         isFavorite: _isFavorite,
         createdAt: _existingEntry?.createdAt ?? now,
         updatedAt: now,
@@ -401,12 +399,10 @@ class _AddEditEntryScreenState extends ConsumerState<AddEditEntryScreen> {
           ),
         );
       }
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
+    } catch (_) {
       if (mounted) {
-        context.showSnackBar('Error saving entry: $e', isError: true);
+        setState(() => _isLoading = false);
+        context.showSnackBar('Could not save this entry', isError: true);
       }
     }
   }

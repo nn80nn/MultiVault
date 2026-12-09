@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/route_constants.dart';
+import '../../services/autofill_service.dart';
+import '../../features/autofill/presentation/autofill_screen.dart';
 import '../di/providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/setup_screen.dart';
@@ -20,6 +22,7 @@ import '../../features/vault/presentation/screens/vault_list_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final lockStatus = ref.watch(lockStatusProvider);
+  final autofill = ref.watch(autofillRequestProvider);
 
   return GoRouter(
     initialLocation: RouteConstants.login,
@@ -30,8 +33,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (lockStatus == LockStatus.setupRequired && !isSetup) {
         return RouteConstants.setup;
       }
-      if (lockStatus == LockStatus.locked && !isLogin && !isSetup) {
+      if (lockStatus == LockStatus.locked && !isLogin) {
         return RouteConstants.login;
+      }
+      if (lockStatus == LockStatus.unlocked &&
+          autofill != null &&
+          state.matchedLocation != '/autofill') {
+        return '/autofill';
       }
       if (lockStatus == LockStatus.unlocked && (isLogin || isSetup)) {
         return RouteConstants.vault;
@@ -39,6 +47,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      if (autofill != null)
+        GoRoute(
+          path: '/autofill',
+          builder: (context, state) => AutofillScreen(request: autofill),
+        ),
       GoRoute(
         path: RouteConstants.setup,
         builder: (context, state) => const SetupScreen(),
@@ -57,15 +70,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: ':id',
-            builder: (context, state) => EntryDetailScreen(
-              entryId: state.pathParameters['id']!,
-            ),
+            builder: (context, state) =>
+                EntryDetailScreen(entryId: state.pathParameters['id']!),
             routes: [
               GoRoute(
                 path: 'edit',
-                builder: (context, state) => AddEditEntryScreen(
-                  entryId: state.pathParameters['id'],
-                ),
+                builder: (context, state) =>
+                    AddEditEntryScreen(entryId: state.pathParameters['id']),
               ),
             ],
           ),
@@ -89,9 +100,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: ':id',
-            builder: (context, state) => SeedPhraseDetailScreen(
-              entryId: state.pathParameters['id']!,
-            ),
+            builder: (context, state) =>
+                SeedPhraseDetailScreen(entryId: state.pathParameters['id']!),
             routes: [
               GoRoute(
                 path: 'edit',

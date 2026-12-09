@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,10 +7,20 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseSigning = Properties()
+val signingFile = rootProject.file("key.properties")
+if (signingFile.isFile) {
+    signingFile.inputStream().use { releaseSigning.load(it) }
+}
+
+val releaseApplicationId = providers.gradleProperty("multiVaultApplicationId").orNull
+val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .all { !releaseSigning.getProperty(it).isNullOrBlank() }
+
 android {
     namespace = "com.example.multivault"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = "27.0.12077973"
+    compileSdk = maxOf(36, flutter.compileSdkVersion)
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -20,21 +32,27 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.multivault"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 23
-        targetSdk = flutter.targetSdkVersion
+        applicationId = releaseApplicationId ?: "com.example.multivault"
+        minSdk = flutter.minSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload")
 
             // SECURITY: Enable R8 code shrinking and obfuscation
             isMinifyEnabled = true
@@ -47,6 +65,35 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/x86/*.so")
+    }
+}
+
+dependencies {
+    implementation("androidx.autofill:autofill:1.3.0")
+}
+
 flutter {
     source = "../.."
+}
+
+
+val checkReleaseConfiguration = tasks.register("checkReleaseConfiguration") {
+    doLast {
+        check(!releaseApplicationId.isNullOrBlank() &&
+            releaseApplicationId != "com.example.multivault") {
+            "Set multiVaultApplicationId to the permanent Play application ID."
+        }
+        check(hasUploadKey) {
+            "Configure the upload key in android/key.properties before packaging a release."
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle")) {
+        dependsOn(checkReleaseConfiguration)
+    }
 }

@@ -43,3 +43,24 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local AI assistant instructions and settings
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+.cursorrules
+.cursor/
+.claude/
+.codex/
+.gemini/
+.windsurfrules
+.windsurf/
+.github/copilot-instructions.md
+.github/instructions/
+.github/agents/
+.github/prompts/
+.continue/
+.roo/
+.roorules
+.aider*

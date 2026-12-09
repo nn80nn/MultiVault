@@ -1,3 +1,4 @@
+import 'package:multivault/core/theme/shell_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/di/providers.dart';
@@ -45,9 +46,9 @@ class CategoriesManagementScreen extends ConsumerWidget {
           return _buildCategoriesList(context, ref, categories);
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: ShellAddButton(
+        tooltip: 'Add category',
         onPressed: () => _showAddEditDialog(context, ref),
-        icon: const Icon(Icons.add),
         label: const Text('Add Category'),
       ),
     );

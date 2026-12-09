@@ -1,6 +1,3 @@
-import 'dart:convert' show utf8;
-import 'dart:typed_data';
-
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -146,21 +143,6 @@ class VaultRepositoryImpl implements VaultRepository {
     final now = DateTime.now().toUtc();
     final key = _getEncryptionKey();
 
-    // Check if password changed for history logging
-    final existing = await _entryDao.getById(entry.id);
-    if (existing != null &&
-        existing.encryptedPassword != entry.encryptedPassword) {
-      // Log old password to history
-      await _historyDao.insertHistory(
-        PasswordHistoryEntriesCompanion.insert(
-          id: _uuid.v4(),
-          entryId: entry.id,
-          encryptedOldPassword: existing.encryptedPassword,
-          changedAt: now,
-        ),
-      );
-    }
-
     final encryptedPassword =
         _encryptionService.encryptText(entry.encryptedPassword, key);
     final encryptedNotes = entry.encryptedNotes != null
@@ -191,7 +173,26 @@ class VaultRepositoryImpl implements VaultRepository {
       updatedAt: Value(now),
     );
 
-    await _entryDao.updateEntry(companion);
+    await _entryDao.db.transaction(() async {
+      final existing = await _entryDao.getById(entry.id);
+      if (existing == null) throw StateError('Entry not found');
+      final currentKey = _getEncryptionKey();
+      final previousPassword = _encryptionService.decryptText(
+        existing.encryptedPassword,
+        currentKey,
+      );
+      if (previousPassword != entry.encryptedPassword) {
+        await _historyDao.insertHistory(
+          PasswordHistoryEntriesCompanion.insert(
+            id: _uuid.v4(),
+            entryId: entry.id,
+            encryptedOldPassword: existing.encryptedPassword,
+            changedAt: now,
+          ),
+        );
+      }
+      await _entryDao.updateEntry(companion);
+    });
   }
 
   @override
@@ -201,14 +202,23 @@ class VaultRepositoryImpl implements VaultRepository {
 
   @override
   Future<void> hardDeleteEntry(String id) async {
-    await _historyDao.deleteHistoryForEntry(id);
-    await _entryDao.hardDelete(id);
+    await _entryDao.db.transaction(() async {
+      await _historyDao.deleteHistoryForEntry(id);
+      await _entryDao.hardDelete(id);
+    });
   }
 
   @override
   Future<int> importEntries(List<entity.PasswordEntry> entries) async {
     final now = DateTime.now().toUtc();
+    final categories = await _entryDao.db.categoryDao.getAll();
     final key = _getEncryptionKey();
+    if (categories.isEmpty) throw StateError('Create a category before importing');
+    final categoryIds = categories.map((category) => category.id).toSet();
+    final defaultCategory = categories.firstWhere(
+      (category) => category.name == 'General',
+      orElse: () => categories.first,
+    );
     final companions = entries.map((entry) {
       // SECURITY FIX: Encrypt customFields during import
       final encryptedCustomFields = entry.customFields != null && entry.customFields!.isNotEmpty
@@ -225,7 +235,9 @@ class VaultRepositoryImpl implements VaultRepository {
         encryptedNotes: entry.encryptedNotes != null
             ? Value(_encryptionService.encryptText(entry.encryptedNotes!, key))
             : const Value.absent(),
-        categoryId: entry.categoryId,
+        categoryId: categoryIds.contains(entry.categoryId)
+            ? entry.categoryId
+            : defaultCategory.id,
         isFavorite: Value(entry.isFavorite),
         customFields: Value(encryptedCustomFields),
         createdAt: now,
@@ -248,128 +260,5 @@ class VaultRepositoryImpl implements VaultRepository {
   @override
   Future<Map<String, int>> getEntryCounts() {
     return _entryDao.getEntryCounts();
-  }
-
-  @override
-  Future<void> reEncryptAllEntries(Uint8List oldKey, Uint8List newKey) async {
-    // Use transaction to ensure atomicity - either all entries are re-encrypted or none
-    await _entryDao.db.transaction(() async {
-      final allEntries = await _entryDao.getAll(includeDeleted: true);
-
-      // SECURITY FIX: Re-encrypt password entries
-      for (final entry in allEntries) {
-        String decryptedPassword = '';
-        String? decryptedNotes;
-        String? decryptedCustomFields;
-
-        try {
-          // Decrypt with old key
-          decryptedPassword = _encryptionService.decryptText(
-            entry.encryptedPassword,
-            oldKey,
-          );
-
-          if (entry.encryptedNotes != null) {
-            decryptedNotes = _encryptionService.decryptText(
-              entry.encryptedNotes!,
-              oldKey,
-            );
-          }
-
-          // SECURITY FIX: Re-encrypt customFields
-          if (entry.customFields != null && entry.customFields!.isNotEmpty) {
-            try {
-              decryptedCustomFields = _encryptionService.decryptText(
-                entry.customFields!,
-                oldKey,
-              );
-            } catch (e) {
-              // Old unencrypted customFields - keep as null for security
-              decryptedCustomFields = null;
-            }
-          }
-
-          // Encrypt with new key
-          final newEncPassword = _encryptionService.encryptText(
-            decryptedPassword,
-            newKey,
-          );
-
-          String? newEncNotes;
-          if (decryptedNotes != null) {
-            newEncNotes = _encryptionService.encryptText(decryptedNotes, newKey);
-          }
-
-          String? newEncCustomFields;
-          if (decryptedCustomFields != null && decryptedCustomFields.isNotEmpty) {
-            newEncCustomFields = _encryptionService.encryptText(decryptedCustomFields, newKey);
-          }
-
-          // Update entry
-          await _entryDao.updateEntry(
-            PasswordEntriesCompanion(
-              id: Value(entry.id),
-              encryptedPassword: Value(newEncPassword),
-              encryptedNotes: Value(newEncNotes),
-              customFields: Value(newEncCustomFields),
-            ),
-          );
-
-        } finally {
-          // Zero out decrypted data from memory
-          if (decryptedPassword.isNotEmpty) {
-            _encryptionService.zeroMemory(
-              Uint8List.fromList(utf8.encode(decryptedPassword)),
-            );
-          }
-          if (decryptedNotes != null) {
-            _encryptionService.zeroMemory(
-              Uint8List.fromList(utf8.encode(decryptedNotes)),
-            );
-          }
-          if (decryptedCustomFields != null) {
-            _encryptionService.zeroMemory(
-              Uint8List.fromList(utf8.encode(decryptedCustomFields)),
-            );
-          }
-        }
-      }
-
-      // SECURITY FIX: Re-encrypt password history
-      final allHistory = await _historyDao.getAllHistory();
-      for (final historyEntry in allHistory) {
-        String decryptedOldPassword = '';
-
-        try {
-          // Decrypt old password with old key
-          decryptedOldPassword = _encryptionService.decryptText(
-            historyEntry.encryptedOldPassword,
-            oldKey,
-          );
-
-          // Encrypt with new key
-          final newEncOldPassword = _encryptionService.encryptText(
-            decryptedOldPassword,
-            newKey,
-          );
-
-          // Update history entry
-          await _historyDao.updateHistory(
-            PasswordHistoryEntriesCompanion(
-              id: Value(historyEntry.id),
-              encryptedOldPassword: Value(newEncOldPassword),
-            ),
-          );
-
-        } finally {
-          // Zero out decrypted data from memory
-          if (decryptedOldPassword.isNotEmpty) {
-            _encryptionService.zeroMemory(
-              Uint8List.fromList(utf8.encode(decryptedOldPassword)),
-            );
-          }
-        }
-      }
-    });
   }
 }

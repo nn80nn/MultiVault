@@ -80,7 +80,7 @@ class GenericJsonParser {
         'pwd',
         'secret',
         'encryptedPassword',
-      ])?.toString().trim() ?? '';
+      ])?.toString() ?? '';
 
       // Try to extract URL
       final url = _findField(item, [

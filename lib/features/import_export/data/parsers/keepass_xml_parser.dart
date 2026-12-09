@@ -82,7 +82,7 @@ class KeepassXmlParser {
       // Extract required fields
       final title = fields['Title']?.trim() ?? '';
       final username = fields['UserName']?.trim() ?? '';
-      final password = fields['Password']?.trim() ?? '';
+      final password = fields['Password'] ?? '';
       final url = fields['URL']?.trim() ?? '';
       final notes = fields['Notes']?.trim() ?? '';
 

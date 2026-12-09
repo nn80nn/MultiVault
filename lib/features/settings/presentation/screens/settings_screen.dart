@@ -1,13 +1,15 @@
-import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/providers.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../../services/autofill_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -45,6 +47,16 @@ class SettingsScreen extends ConsumerWidget {
                     onChanged: (value) =>
                         _handleBiometricToggle(context, ref, value, settings),
                   ),
+                  if (Platform.isAndroid) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.password_outlined),
+                      title: const Text('Android Autofill'),
+                      subtitle: const Text('Choose MultiVault in system settings'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openAutofillSettings(context),
+                    ),
+                  ],
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.timer),
@@ -86,8 +98,8 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.file_upload),
-                    title: const Text('Import Passwords'),
-                    subtitle: const Text('Import from other password managers'),
+                    title: const Text('Import or Restore'),
+                    subtitle: const Text('Restore a backup or import from another app'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/settings/import'),
                   ),
@@ -95,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
                   ListTile(
                     leading: const Icon(Icons.file_download),
                     title: const Text('Export / Backup'),
-                    subtitle: const Text('Export your passwords'),
+                    subtitle: const Text('Save a vault backup or export passwords'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/settings/export'),
                   ),
@@ -166,6 +178,17 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openAutofillSettings(BuildContext context) async {
+    try {
+      if (await AutofillSettingsService().openAutofillSettings()) return;
+    } on PlatformException {
+      // Android may not provide an Autofill settings activity.
+    }
+    if (context.mounted) {
+      context.showSnackBar('Android Autofill requires Android 8 or later.');
+    }
   }
 
   Widget _buildSectionHeader(BuildContext context, String title) {
@@ -331,127 +354,41 @@ class SettingsScreen extends ConsumerWidget {
     newController.dispose();
     confirmController.dispose();
 
-    // Convert passwords to bytes for secure cleanup
-    Uint8List? currentPasswordBytes;
-    Uint8List? newPasswordBytes;
-    Uint8List? confirmPasswordBytes;
+    if (!context.mounted) return;
+    if (newPassword != confirmPassword) {
+      context.showSnackBar('Passwords do not match', isError: true);
+      return;
+    }
+    if (newPassword.length < AppConstants.minMasterPasswordLength) {
+      context.showSnackBar(
+        'Password must be at least ${AppConstants.minMasterPasswordLength} characters',
+        isError: true,
+      );
+      return;
+    }
+    if (currentPassword == newPassword) {
+      context.showSnackBar(
+        'New password must be different',
+        isError: true,
+      );
+      return;
+    }
 
     try {
-      currentPasswordBytes = Uint8List.fromList(utf8.encode(currentPassword));
-      newPasswordBytes = Uint8List.fromList(utf8.encode(newPassword));
-      confirmPasswordBytes = Uint8List.fromList(utf8.encode(confirmPassword));
-
-      // Validate
-      if (newPassword != confirmPassword) {
-        if (context.mounted) {
-          context.showSnackBar('Passwords do not match', isError: true);
-        }
-        return;
-      }
-      if (newPassword.length < AppConstants.minMasterPasswordLength) {
-        if (context.mounted) {
-          context.showSnackBar(
-            'Password must be at least ${AppConstants.minMasterPasswordLength} characters',
-            isError: true,
-          );
-        }
-        return;
-      }
-      if (currentPassword == newPassword) {
-        if (context.mounted) {
-          context.showSnackBar('New password must be different', isError: true);
-        }
-        return;
-      }
-
-      final authRepository = ref.read(authRepositoryProvider);
-      final encryptionService = ref.read(encryptionServiceProvider);
-      final vaultRepository = ref.read(vaultRepositoryProvider);
-
-      // 1. Verify current password
-      final oldKey = await authRepository.verifyMasterPassword(currentPassword);
-      if (oldKey == null) {
-        if (context.mounted) {
-          context.showSnackBar('Current password is incorrect', isError: true);
-        }
-        return;
-      }
-
-      // 2. Generate new salt and derive new key
-      final newSalt = encryptionService
-          .generateSecureRandomBytes(AppConstants.saltLength);
-      final newKey = await encryptionService.deriveKey(newPassword, newSalt);
-
-      // 3. Re-encrypt all password entries with new key
-      await vaultRepository.reEncryptAllEntries(oldKey, newKey);
-
-      // 4. Update secure storage
-      final newVerifyHash = encryptionService.getVerificationHash(newKey);
-      final secureStorage = ref.read(secureStorageDatasourceProvider);
-      await secureStorage.setSalt(base64Encode(newSalt));
-      await secureStorage.setVerifyHash(newVerifyHash);
-      // SECURITY: dbKey is NOT stored anymore
-
-      // 5. Update biometric key if enabled
-      // SECURITY FIX: Must authenticate biometric BEFORE updating stored key
-      final bioKey = await authRepository.getBiometricKey();
-      if (bioKey != null) {
-        // Biometric key exists - must re-authenticate to update it
-        final biometricService = ref.read(biometricServiceProvider);
-        final authenticated = await biometricService.authenticate(
-          reason: 'Authenticate to update biometric unlock with new password',
-        );
-
-        if (authenticated) {
-          // Only update if biometric authentication succeeds
-          await authRepository.enableBiometricKey(newKey);
-        } else {
-          // Authentication failed - disable biometric unlock for security
-          await authRepository.disableBiometricKey();
-          final settings = await ref.read(settingsRepositoryProvider).getSettings();
-          final updatedSettings = settings.copyWith(biometricsEnabled: false);
-          await ref.read(settingsRepositoryProvider).saveSettings(updatedSettings);
-
-          if (context.mounted) {
-            context.showSnackBar(
-              'Biometric authentication failed. Biometric unlock has been disabled.',
-              isError: true,
-            );
-          }
-        }
-      }
-
-      // 6. Update in-memory encryption key
-      ref.read(encryptionKeyProvider.notifier).state = newKey;
-
-      // 7. Clean up old key
-      encryptionService.zeroMemory(oldKey);
-
+      await ref.read(authRepositoryProvider).changeMasterPassword(
+        currentPassword,
+        newPassword,
+      );
       if (context.mounted) {
         context.showSnackBar('Master password changed successfully');
       }
-    } catch (e) {
-      // Don't expose sensitive error details
-      String errorMsg = 'Failed to change password';
-      if (e.toString().contains('incorrect')) {
-        errorMsg = 'Current password is incorrect';
-      } else if (e.toString().contains('transaction')) {
-        errorMsg = 'Database error occurred. Please try again';
-      }
+    } on IncorrectMasterPassword {
       if (context.mounted) {
-        context.showSnackBar(errorMsg, isError: true);
+        context.showSnackBar('Current password is incorrect', isError: true);
       }
-    } finally {
-      // Zero out password bytes from memory
-      final encryptionService = ref.read(encryptionServiceProvider);
-      if (currentPasswordBytes != null) {
-        encryptionService.zeroMemory(currentPasswordBytes);
-      }
-      if (newPasswordBytes != null) {
-        encryptionService.zeroMemory(newPasswordBytes);
-      }
-      if (confirmPasswordBytes != null) {
-        encryptionService.zeroMemory(confirmPasswordBytes);
+    } catch (_) {
+      if (context.mounted) {
+        context.showSnackBar('Failed to change password', isError: true);
       }
     }
   }

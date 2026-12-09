@@ -1,3 +1,4 @@
+import '../constants/app_constants.dart';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,9 +23,7 @@ import '../../features/vault/domain/repositories/category_repository.dart';
 import '../../features/vault/domain/repositories/vault_repository.dart';
 import '../../services/biometric_service.dart';
 import '../../services/clipboard_service.dart';
-import '../../services/device_security_service.dart';
 import '../../services/encryption_service.dart';
-import '../../services/screen_security_service.dart';
 
 // Lock state
 enum LockStatus { locked, unlocked, setupRequired }
@@ -44,15 +43,16 @@ final biometricServiceProvider = Provider<BiometricService>((ref) {
 });
 
 final clipboardServiceProvider = Provider<ClipboardService>((ref) {
-  return ClipboardService();
-});
-
-final screenSecurityServiceProvider = Provider<ScreenSecurityService>((ref) {
-  return ScreenSecurityService();
-});
-
-final deviceSecurityServiceProvider = Provider<DeviceSecurityService>((ref) {
-  return DeviceSecurityService();
+  final service = ClipboardService(
+    clearAfterSeconds: ref.read(appSettingsProvider).valueOrNull?.clipboardClearSeconds ??
+        AppConstants.defaultClipboardClearSeconds,
+  );
+  ref.listen(appSettingsProvider, (_, next) {
+    final settings = next.valueOrNull;
+    if (settings != null) service.clearAfterSeconds = settings.clipboardClearSeconds;
+  });
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 final secureStorageDatasourceProvider =
@@ -62,6 +62,8 @@ final secureStorageDatasourceProvider =
 
 // Database (StateProvider so setup flow can set it at runtime)
 final appDatabaseProvider = StateProvider<AppDatabase?>((ref) => null);
+final vaultFileDialogProvider = StateProvider<bool>((ref) => false);
+final vaultDatabaseClosingProvider = StateProvider<Future<void>?>((ref) => null);
 
 // SharedPreferences
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {

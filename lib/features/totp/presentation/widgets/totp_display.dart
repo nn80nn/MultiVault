@@ -1,21 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/di/providers.dart';
 
 import '../../../../core/extensions/context_extensions.dart';
 import '../../domain/usecases/generate_totp.dart';
 
-class TotpDisplay extends StatefulWidget {
+class TotpDisplay extends ConsumerStatefulWidget {
   final String secret;
 
   const TotpDisplay({super.key, required this.secret});
 
   @override
-  State<TotpDisplay> createState() => _TotpDisplayState();
+  ConsumerState<TotpDisplay> createState() => _TotpDisplayState();
 }
 
-class _TotpDisplayState extends State<TotpDisplay> {
+class _TotpDisplayState extends ConsumerState<TotpDisplay> {
   final _generateTotp = GenerateTotp();
   String _code = '';
   int _secondsRemaining = 30;
@@ -54,10 +56,10 @@ class _TotpDisplayState extends State<TotpDisplay> {
     }
   }
 
-  void _copyCode() {
+  Future<void> _copyCode() async {
     if (_code.isNotEmpty && _code != '------') {
-      Clipboard.setData(ClipboardData(text: _code));
-      context.showSnackBar('TOTP code copied');
+      await ref.read(clipboardServiceProvider).copyAndScheduleClear(_code);
+      if (mounted) context.showSnackBar('TOTP code copied');
     }
   }
 

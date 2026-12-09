@@ -34,19 +34,25 @@ class SecureStorageDatasource {
           ),
         );
 
+  Future<String?> getVaultCredentials() =>
+      _storage.read(key: AppConstants.ssVaultCredentials);
+
+  Future<void> setVaultCredentials(String credentials) =>
+      _storage.write(key: AppConstants.ssVaultCredentials, value: credentials);
+
+  Future<void> deleteLegacyCredentials() async {
+    await _storage.delete(key: AppConstants.ssSalt);
+    await _storage.delete(key: AppConstants.ssVerifyHash);
+    await _storage.delete(key: AppConstants.ssIterations);
+  }
+
   Future<String?> getSalt() => _storage.read(key: AppConstants.ssSalt);
-  Future<void> setSalt(String salt) =>
-      _storage.write(key: AppConstants.ssSalt, value: salt);
 
   Future<String?> getVerifyHash() =>
       _storage.read(key: AppConstants.ssVerifyHash);
-  Future<void> setVerifyHash(String hash) =>
-      _storage.write(key: AppConstants.ssVerifyHash, value: hash);
 
   Future<String?> getIterations() =>
       _storage.read(key: AppConstants.ssIterations);
-  Future<void> setIterations(int iterations) =>
-      _storage.write(key: AppConstants.ssIterations, value: '$iterations');
 
   /// SECURITY: Biometric key storage with hardware protection
   ///

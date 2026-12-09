@@ -1,6 +1,7 @@
+import 'package:multivault/core/theme/shell_controls.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/di/providers.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/utils/password_strength.dart';
 import '../../domain/entities/generator_config.dart';
@@ -83,10 +84,10 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
     }
   }
 
-  void _copyToClipboard() {
+  Future<void> _copyToClipboard() async {
     if (_generatedPassword.isNotEmpty) {
-      Clipboard.setData(ClipboardData(text: _generatedPassword));
-      context.showSnackBar('Password copied to clipboard');
+      await ref.read(clipboardServiceProvider).copyAndScheduleClear(_generatedPassword);
+      if (mounted) context.showSnackBar('Password copied to clipboard');
     }
   }
 
@@ -179,7 +180,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
   }
 
   Widget _buildModeToggle(ColorScheme colorScheme) {
-    return SegmentedButton<GeneratorMode>(
+    return ShellSelector<GeneratorMode>(
       segments: const [
         ButtonSegment(
           value: GeneratorMode.random,
@@ -345,7 +346,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
             const SizedBox(height: 12),
             Text('Separator', style: theme.textTheme.bodyMedium),
             const SizedBox(height: 8),
-            SegmentedButton<String>(
+            ShellSelector<String>(
               segments: const [
                 ButtonSegment(value: '-', label: Text('dash')),
                 ButtonSegment(value: '.', label: Text('dot')),
@@ -514,7 +515,7 @@ class _GeneratorBottomSheetState extends State<_GeneratorBottomSheet> {
                     const SizedBox(height: 16),
 
                     // Mode toggle
-                    SegmentedButton<GeneratorMode>(
+                    ShellSelector<GeneratorMode>(
                       segments: const [
                         ButtonSegment(
                           value: GeneratorMode.random,
@@ -568,7 +569,7 @@ class _GeneratorBottomSheetState extends State<_GeneratorBottomSheet> {
                         _generate();
                       }),
                       const SizedBox(height: 8),
-                      SegmentedButton<String>(
+                      ShellSelector<String>(
                         segments: const [
                           ButtonSegment(value: '-', label: Text('dash')),
                           ButtonSegment(value: '.', label: Text('dot')),

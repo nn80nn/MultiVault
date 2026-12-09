@@ -26,27 +26,11 @@ class BiometricButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: onPressed == null
-          ? colorScheme.surfaceContainerHighest
-          : colorScheme.primaryContainer,
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: onPressed,
-        customBorder: const CircleBorder(),
-        child: Container(
-          padding: const EdgeInsets.all(20),
-          child: Icon(
-            _getIcon(),
-            size: 48,
-            color: onPressed == null
-                ? colorScheme.onSurfaceVariant
-                : colorScheme.onPrimaryContainer,
-          ),
-        ),
-      ),
+    return IconButton.filled(
+      onPressed: onPressed,
+      tooltip: 'Unlock with biometrics',
+      style: IconButton.styleFrom(minimumSize: const Size.square(78)),
+      icon: Icon(_getIcon(), size: 40),
     );
   }
 }

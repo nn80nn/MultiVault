@@ -1,3 +1,4 @@
+import '../../../../core/theme/vault_cover.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -74,8 +75,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _passwordController.text.isNotEmpty &&
       _passwordController.text == _confirmPasswordController.text;
 
-  bool get _canSubmit =>
-      _allRequirementsMet && _passwordsMatch && !_isLoading;
+  bool get _canSubmit => _allRequirementsMet && _passwordsMatch && !_isLoading;
 
   Future<void> _handleSetup() async {
     if (!_formKey.currentState!.validate() || !_canSubmit) {
@@ -86,40 +86,40 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
     try {
       final authRepository = ref.read(authRepositoryProvider);
-      final encryptionService = ref.read(encryptionServiceProvider);
 
-      // Delete any stale database file from a previous setup attempt
-      // Without this, SQLCipher would try to open an old file with the new key → HMAC failure
+      final password = _passwordController.text;
       final dbFolder = await getApplicationDocumentsDirectory();
       final dbFile = File(p.join(dbFolder.path, DbConstants.dbFileName));
       if (await dbFile.exists()) {
-        await dbFile.delete();
+        if (mounted) {
+          context.showSnackBar(
+            'An existing vault was found. Its data has been preserved.',
+            isError: true,
+          );
+        }
+        return;
       }
 
-      // Setup master password - this stores salt, verifyHash, and dbKey in secure storage
-      await authRepository.setupMasterPassword(_passwordController.text);
+      await authRepository.setupMasterPassword(password);
+      final vaultKey = await authRepository.verifyMasterPassword(password);
+      if (vaultKey == null)
+        throw StateError('Could not verify vault credentials');
 
-      // Verify to get derived key
-      final derivedKey = await authRepository.verifyMasterPassword(_passwordController.text);
-      if (derivedKey == null) {
-        throw Exception('Setup failed - could not verify password');
-      }
-
-      // Open the encrypted database and set it in the provider
-      final db = await openDatabaseAfterSetup(encryptionService, derivedKey);
-      ref.read(appDatabaseProvider.notifier).state = db;
-
-      // Set encryption key and unlock status
-      ref.read(encryptionKeyProvider.notifier).state = derivedKey;
-      ref.read(lockStatusProvider.notifier).state = LockStatus.unlocked;
+      await unlockVault(ref, vaultKey);
 
       if (mounted) {
         context.showSnackBar('Vault created successfully!');
         // The GoRouter will automatically redirect to the vault screen
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        context.showSnackBar('Failed to create vault: ${e.toString()}', isError: true);
+        context.showSnackBar('Could not open the vault.', isError: true);
+        final configured = await ref
+            .read(authRepositoryProvider)
+            .isMasterPasswordConfigured();
+        if (configured && mounted) {
+          ref.read(lockStatusProvider.notifier).state = LockStatus.locked;
+        }
       }
     } finally {
       if (mounted) {
@@ -133,214 +133,184 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final theme = context.theme;
     final colorScheme = context.colorScheme;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // App Logo
-                  Icon(
-                    Icons.shield_outlined,
-                    size: 120,
-                    color: colorScheme.primary,
-                  ),
-                  const SizedBox(height: 24),
+    return VaultCover(
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Title
+            Text(
+              'Create your master password',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                letterSpacing: -1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
 
-                  // Title
+            // Subtitle
+            Text(
+              'This password will encrypt and protect all your data',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // Password Field
+            TextFormField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                labelText: 'Master Password',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () {
+                    setState(() => _obscurePassword = !_obscurePassword);
+                  },
+                ),
+                border: const OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter a password';
+                }
+                if (!_allRequirementsMet) {
+                  return 'Password does not meet all requirements';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // Password Strength Indicator
+            PasswordStrengthIndicator(strength: _passwordStrength),
+            const SizedBox(height: 16),
+
+            // Confirm Password Field
+            TextFormField(
+              controller: _confirmPasswordController,
+              onChanged: (_) => setState(() {}),
+              obscureText: _obscureConfirm,
+              decoration: InputDecoration(
+                labelText: 'Confirm Password',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscureConfirm
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () {
+                    setState(() => _obscureConfirm = !_obscureConfirm);
+                  },
+                ),
+                border: const OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please confirm your password';
+                }
+                if (value != _passwordController.text) {
+                  return 'Passwords do not match';
+                }
+                return null;
+              },
+              onFieldSubmitted: (_) => _handleSetup(),
+            ),
+            const SizedBox(height: 24),
+
+            // Requirements Checklist
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Create your master password',
-                    style: theme.textTheme.headlineMedium?.copyWith(
+                    'Password Requirements',
+                    style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
-                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildRequirementItem(
+                    'At least 12 characters',
+                    _hasMinLength,
                   ),
                   const SizedBox(height: 8),
-
-                  // Subtitle
-                  Text(
-                    'This password will encrypt and protect all your data',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
+                  _buildRequirementItem('One uppercase letter', _hasUppercase),
+                  const SizedBox(height: 8),
+                  _buildRequirementItem('One lowercase letter', _hasLowercase),
+                  const SizedBox(height: 8),
+                  _buildRequirementItem('One number', _hasDigit),
+                  const SizedBox(height: 8),
+                  _buildRequirementItem(
+                    'One special character',
+                    _hasSpecialChar,
                   ),
-                  const SizedBox(height: 32),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
 
-                  // Password Field
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Master Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () {
-                          setState(() => _obscurePassword = !_obscurePassword);
-                        },
+            // Create Vault Button
+            FilledButton(
+              onPressed: _canSubmit ? _handleSetup : null,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+              child: _isLoading
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Create Vault'),
+            ),
+            const SizedBox(height: 16),
+
+            // Warning Info
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colorScheme.errorContainer.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colorScheme.error.withOpacity(0.3)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: colorScheme.error,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Important: Your master password cannot be recovered. '
+                      'Make sure to remember it or store it in a safe place.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onErrorContainer,
                       ),
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please enter a password';
-                      }
-                      if (!_allRequirementsMet) {
-                        return 'Password does not meet all requirements';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Password Strength Indicator
-                  PasswordStrengthIndicator(strength: _passwordStrength),
-                  const SizedBox(height: 16),
-
-                  // Confirm Password Field
-                  TextFormField(
-                    controller: _confirmPasswordController,
-                    obscureText: _obscureConfirm,
-                    decoration: InputDecoration(
-                      labelText: 'Confirm Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscureConfirm
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
-                        onPressed: () {
-                          setState(() => _obscureConfirm = !_obscureConfirm);
-                        },
-                      ),
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Please confirm your password';
-                      }
-                      if (value != _passwordController.text) {
-                        return 'Passwords do not match';
-                      }
-                      return null;
-                    },
-                    onFieldSubmitted: (_) => _handleSetup(),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Requirements Checklist
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colorScheme.outlineVariant,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Password Requirements',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _buildRequirementItem(
-                          'At least 12 characters',
-                          _hasMinLength,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildRequirementItem(
-                          'One uppercase letter',
-                          _hasUppercase,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildRequirementItem(
-                          'One lowercase letter',
-                          _hasLowercase,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildRequirementItem(
-                          'One number',
-                          _hasDigit,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildRequirementItem(
-                          'One special character',
-                          _hasSpecialChar,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Create Vault Button
-                  FilledButton(
-                    onPressed: _canSubmit ? _handleSetup : null,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text('Create Vault'),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Warning Info
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colorScheme.errorContainer.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: colorScheme.error.withOpacity(0.3),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          color: colorScheme.error,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Important: Your master password cannot be recovered. '
-                            'Make sure to remember it or store it in a safe place.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onErrorContainer,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

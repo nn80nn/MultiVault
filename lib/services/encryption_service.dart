@@ -11,7 +11,11 @@ import '../core/constants/app_constants.dart';
 class EncryptionService {
   /// Derives a 256-bit key from master password using PBKDF2-HMAC-SHA256
   /// Uses cryptography_flutter for native acceleration (no isolate needed)
-  Future<Uint8List> deriveKey(String masterPassword, Uint8List salt) async {
+  Future<Uint8List> deriveKey(
+    String masterPassword,
+    Uint8List salt, {
+    int iterations = AppConstants.pbkdf2Iterations,
+  }) async {
     if (masterPassword.isEmpty) {
       throw ArgumentError('Master password cannot be empty');
     }
@@ -21,7 +25,7 @@ class EncryptionService {
 
     final pbkdf2 = Pbkdf2(
       macAlgorithm: Hmac.sha256(),
-      iterations: AppConstants.pbkdf2Iterations,
+      iterations: iterations,
       bits: AppConstants.keyLength * 8,
     );
 

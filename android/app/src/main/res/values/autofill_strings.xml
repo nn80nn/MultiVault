@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autofill_provider_name">MultiVault</string>
+    <string name="autofill_fill">Fill with MultiVault</string>
+    <string name="autofill_generate">Generate password · MultiVault</string>
+    <string name="autofill_save_failed">MultiVault could not read this form.</string>
+</resources>

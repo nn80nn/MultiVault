@@ -21,22 +21,6 @@ class EntryDetailScreen extends ConsumerStatefulWidget {
 
 class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   @override
-  void initState() {
-    super.initState();
-    // TEMPORARILY DISABLED: Screenshot protection (plugin AGP compatibility issue)
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   ref.read(screenSecurityServiceProvider).enableScreenSecurity();
-    // });
-  }
-
-  @override
-  void dispose() {
-    // TEMPORARILY DISABLED: Screenshot protection (plugin AGP compatibility issue)
-    // ref.read(screenSecurityServiceProvider).disableScreenSecurity();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final vaultRepository = ref.watch(vaultRepositoryProvider);
     final categoryRepository = ref.watch(categoryRepositoryProvider);
@@ -513,7 +497,7 @@ class _PasswordRowState extends State<_PasswordRow> {
       final authenticated = await widget.biometricService.authenticate(
         reason: 'Authenticate to reveal password',
       );
-      if (!authenticated) return;
+      if (!mounted || !authenticated) return;
     }
     setState(() {
       _isObscured = !_isObscured;

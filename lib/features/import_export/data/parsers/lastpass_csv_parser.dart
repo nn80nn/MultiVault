@@ -1,4 +1,5 @@
 import 'package:csv/csv.dart';
+import 'package:csv/csv_settings_autodetection.dart';
 import 'package:uuid/uuid.dart';
 import '../../../vault/domain/entities/password_entry.dart';
 
@@ -13,7 +14,10 @@ class LastpassCsvParser {
       final List<PasswordEntry> entries = [];
 
       // Parse CSV
-      const csvConverter = CsvToListConverter();
+      const csvConverter = CsvToListConverter(
+        shouldParseNumbers: false,
+        csvSettingsDetector: FirstOccurrenceSettingsDetector(eols: ['\r\n', '\n', '\r']),
+      );
       final List<List<dynamic>> rows = csvConverter.convert(content);
 
       // Skip header row and process data rows
@@ -32,7 +36,7 @@ class LastpassCsvParser {
 
         final url = row[0]?.toString().trim() ?? '';
         final username = row[1]?.toString().trim() ?? '';
-        final password = row[2]?.toString().trim() ?? '';
+        final password = row[2]?.toString() ?? '';
         // row[3] is totp - not used
         final extra = row.length > 4 ? row[4]?.toString().trim() ?? '' : '';
         final name = row.length > 5 ? row[5]?.toString().trim() ?? '' : '';

@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/di/providers.dart';
 import 'features/vault/data/database/app_database.dart';
-import 'services/encryption_service.dart';
 
 class BootstrapResult {
   final SharedPreferences prefs;
@@ -26,12 +25,42 @@ Future<BootstrapResult> bootstrap() async {
   return BootstrapResult(prefs: prefs, database: null);
 }
 
-Future<AppDatabase> openDatabaseAfterSetup(
-  EncryptionService encryptionService,
-  Uint8List derivedKey,
+Future<void> unlockVault(WidgetRef ref, Uint8List vaultKey) async {
+  final encryption = ref.read(encryptionServiceProvider);
+  AppDatabase? database;
+  var unlocked = false;
+  try {
+    await ref.read(vaultDatabaseClosingProvider);
+    if (!ref.context.mounted) return;
+
+    database = await AppDatabase.openEncrypted(
+      encryption.getDatabaseKey(vaultKey),
+    );
+    if (!ref.context.mounted) return;
+
+    ref.read(appDatabaseProvider.notifier).state = database;
+    ref.read(encryptionKeyProvider.notifier).state = vaultKey;
+    ref.read(lockStatusProvider.notifier).state = LockStatus.unlocked;
+    unlocked = true;
+  } finally {
+    if (!unlocked) {
+      encryption.zeroMemory(vaultKey);
+      await database?.close();
+    }
+  }
+}
+
+Future<T> runVaultFileDialog<T>(
+  WidgetRef ref,
+  Future<T> Function() open,
 ) async {
-  final dbKey = encryptionService.getDatabaseKey(derivedKey);
-  return AppDatabase.openEncrypted(dbKey);
+  final dialog = ref.read(vaultFileDialogProvider.notifier);
+  dialog.state = true;
+  try {
+    return await open();
+  } finally {
+    dialog.state = false;
+  }
 }
 
 List<Override> createOverrides(BootstrapResult result) {
@@ -40,9 +69,7 @@ List<Override> createOverrides(BootstrapResult result) {
   ];
 
   if (result.database != null) {
-    overrides.add(
-      appDatabaseProvider.overrideWith((ref) => result.database),
-    );
+    overrides.add(appDatabaseProvider.overrideWith((ref) => result.database));
   }
 
   return overrides;

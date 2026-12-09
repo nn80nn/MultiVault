@@ -32,8 +32,7 @@ class _MultivaultAppState extends ConsumerState<MultivaultApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.paused && !ref.read(vaultFileDialogProvider)) {
       final lockStatus = ref.read(lockStatusProvider);
       if (lockStatus == LockStatus.unlocked) {
         _autoLockService?.onAppBackgrounded();
@@ -58,6 +57,11 @@ class _MultivaultAppState extends ConsumerState<MultivaultApp>
         }
         ref.read(encryptionKeyProvider.notifier).state = null;
         ref.read(lockStatusProvider.notifier).state = LockStatus.locked;
+        final database = ref.read(appDatabaseProvider);
+        ref.read(appDatabaseProvider.notifier).state = null;
+        if (database != null) {
+          ref.read(vaultDatabaseClosingProvider.notifier).state = database.close();
+        }
       },
     );
     _autoLockService!.resetTimer();

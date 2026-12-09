@@ -13,3 +13,7 @@ abstract class AuthRepository {
   Future<Uint8List?> getBiometricKey();
   Future<MasterPasswordConfig?> getMasterPasswordConfig();
 }
+
+class IncorrectMasterPassword implements Exception {
+  const IncorrectMasterPassword();
+}

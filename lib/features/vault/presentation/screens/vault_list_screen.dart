@@ -1,3 +1,6 @@
+import 'package:multivault/core/theme/vault_glyph.dart';
+import 'package:multivault/core/theme/shell_controls.dart';
+import '../../../../core/theme/tortoise.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -23,16 +26,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
   String _selectedCategoryId = 'all';
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(screenSecurityServiceProvider).enableScreenSecurity();
-    });
-  }
-
-  @override
   void dispose() {
-    ref.read(screenSecurityServiceProvider).disableScreenSecurity();
     _searchController.dispose();
     super.dispose();
   }
@@ -42,9 +36,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
     // Guard: database may not be initialized yet during navigation transition
     final db = ref.watch(appDatabaseProvider);
     if (db == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final vaultRepository = ref.watch(vaultRepositoryProvider);
@@ -72,7 +64,10 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
             : const Text('Multivault'),
         actions: [
           IconButton(
-            icon: Icon(_isSearching ? Icons.close : Icons.search),
+            tooltip: _isSearching ? 'Close search' : 'Search passwords',
+            icon: VaultGlyph(
+              _isSearching ? VaultSymbol.close : VaultSymbol.search,
+            ),
             onPressed: () {
               setState(() {
                 _isSearching = !_isSearching;
@@ -84,21 +79,22 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.key_outlined),
+            icon: const VaultGlyph(VaultSymbol.key),
             tooltip: 'Seed Phrases',
             onPressed: () {
               context.push('/seeds');
             },
           ),
           IconButton(
-            icon: const Icon(Icons.health_and_safety_outlined),
+            icon: const VaultGlyph(VaultSymbol.health),
             tooltip: 'Password Health',
             onPressed: () {
               context.push('/health');
             },
           ),
           IconButton(
-            icon: const Icon(Icons.settings),
+            tooltip: 'Settings',
+            icon: const VaultGlyph(VaultSymbol.settings),
             onPressed: () {
               context.push('/settings');
             },
@@ -125,10 +121,10 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
+                      child: ShellChoice(
                         label: const Text('All'),
                         selected: _selectedCategoryId == 'all',
-                        onSelected: (selected) {
+                        onPressed: () {
                           setState(() {
                             _selectedCategoryId = 'all';
                           });
@@ -138,10 +134,10 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                     ...categories.map((category) {
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
+                        child: ShellChoice(
                           label: Text(category.name),
                           selected: _selectedCategoryId == category.id,
-                          onSelected: (selected) {
+                          onPressed: () {
                             setState(() {
                               _selectedCategoryId = category.id;
                             });
@@ -161,9 +157,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
               stream: vaultRepository.watchAllEntries(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
@@ -206,7 +200,8 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                   if (_searchQuery.isNotEmpty) {
                     return entry.title.toLowerCase().contains(_searchQuery) ||
                         entry.username.toLowerCase().contains(_searchQuery) ||
-                        (entry.url?.toLowerCase().contains(_searchQuery) ?? false);
+                        (entry.url?.toLowerCase().contains(_searchQuery) ??
+                            false);
                   }
 
                   return true;
@@ -225,20 +220,31 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          _searchQuery.isNotEmpty
-                              ? Icons.search_off
-                              : Icons.lock_outline,
-                          size: 64,
-                          color: context.colorScheme.primary.withOpacity(0.5),
-                        ),
+                        if (_searchQuery.isEmpty &&
+                            MediaQuery.sizeOf(context).height > 440 &&
+                            MediaQuery.viewInsetsOf(context).bottom == 0)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: const SizedBox(
+                              width: 230,
+                              height: 126,
+                              child: Tortoise(),
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.search_off,
+                            color: context.colorScheme.primary,
+                          ),
                         const SizedBox(height: 16),
                         Text(
                           _searchQuery.isNotEmpty
                               ? 'No matching passwords'
                               : 'Add your first password',
                           style: context.textTheme.titleLarge?.copyWith(
-                            color: context.colorScheme.onSurface.withOpacity(0.6),
+                            color: context.colorScheme.onSurface.withOpacity(
+                              0.6,
+                            ),
                           ),
                         ),
                         if (_searchQuery.isEmpty) ...[
@@ -246,8 +252,9 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                           Text(
                             'Tap the + button to get started',
                             style: context.textTheme.bodyMedium?.copyWith(
-                              color:
-                                  context.colorScheme.onSurface.withOpacity(0.6),
+                              color: context.colorScheme.onSurface.withOpacity(
+                                0.6,
+                              ),
                             ),
                           ),
                         ],
@@ -257,10 +264,44 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                 }
 
                 return ListView.builder(
-                  itemCount: filteredEntries.length,
+                  itemCount: filteredEntries.length + (_isSearching ? 0 : 1),
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   itemBuilder: (context, index) {
-                    final entry = filteredEntries[index];
+                    if (!_isSearching && index == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: ColoredBox(
+                            color: context.colorScheme.secondaryContainer,
+                            child: CustomPaint(
+                              painter: ShellPattern(
+                                context.colorScheme.primary.withValues(
+                                  alpha: .13,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 36,
+                                  vertical: 16,
+                                ),
+                                child: Text(
+                                  '${filteredEntries.length} saved ${filteredEntries.length == 1 ? 'password' : 'passwords'}',
+                                  style: context.textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: context
+                                            .colorScheme
+                                            .onSecondaryContainer,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    final entry =
+                        filteredEntries[index - (_isSearching ? 0 : 1)];
                     return _buildVaultEntryItem(
                       context,
                       entry,
@@ -275,11 +316,11 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: ShellAddButton(
+        tooltip: 'Add password',
         onPressed: () {
           context.push('/vault/new');
         },
-        child: const Icon(Icons.add),
       ),
     );
   }
@@ -328,11 +369,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
               ),
             ),
             if (entry.isFavorite)
-              Icon(
-                Icons.star,
-                size: 16,
-                color: context.colorScheme.primary,
-              ),
+              Icon(Icons.star, size: 16, color: context.colorScheme.primary),
           ],
         ),
         subtitle: Text(
@@ -341,7 +378,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         trailing: IconButton(
-          icon: const Icon(Icons.copy),
+          icon: const VaultGlyph(VaultSymbol.copy),
           tooltip: 'Copy password',
           onPressed: () async {
             if (encryptionKey != null) {
@@ -361,12 +398,18 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                 }
               } catch (e) {
                 if (context.mounted) {
-                  context.showSnackBar('Error decrypting password', isError: true);
+                  context.showSnackBar(
+                    'Error decrypting password',
+                    isError: true,
+                  );
                 }
               }
             } else {
               if (context.mounted) {
-                context.showSnackBar('Encryption key not available', isError: true);
+                context.showSnackBar(
+                  'Encryption key not available',
+                  isError: true,
+                );
               }
             }
           },
@@ -382,26 +425,30 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
 
   Widget _buildLeadingAvatar(BuildContext context, PasswordEntry entry) {
     final faviconUrl = _faviconService.getFaviconUrl(entry.url);
-    if (faviconUrl != null) {
-      return CircleAvatar(
-        backgroundColor: context.colorScheme.primaryContainer,
-        child: ClipOval(
-          child: Image.network(
-            faviconUrl,
-            width: 24,
-            height: 24,
-            errorBuilder: (_, __, ___) => Icon(
-              _getIconForEntry(entry),
-              color: context.colorScheme.onPrimaryContainer,
-            ),
-          ),
+    final colors = context.colorScheme;
+    final fallback = Icon(
+      _getIconForEntry(entry),
+      color: colors.onSecondaryContainer,
+    );
+    return Container(
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: colors.secondaryContainer,
+        shape: BeveledRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: BorderSide(color: colors.outlineVariant),
         ),
-      );
-    }
-    return CircleAvatar(
-      backgroundColor: context.colorScheme.primaryContainer,
-      foregroundColor: context.colorScheme.onPrimaryContainer,
-      child: Icon(_getIconForEntry(entry)),
+      ),
+      child: faviconUrl == null
+          ? fallback
+          : Image.network(
+              faviconUrl,
+              width: 24,
+              height: 24,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
     );
   }
 
@@ -452,11 +499,9 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
         final vaultRepository = ref.read(vaultRepositoryProvider);
         await vaultRepository.softDeleteEntry(entry.id);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Deleted "${entry.title}"'),
-            ),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Deleted "${entry.title}"')));
         }
       } catch (e) {
         if (context.mounted) {

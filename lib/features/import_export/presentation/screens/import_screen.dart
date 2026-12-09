@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 
+import '../../../../bootstrap.dart';
 import '../../../../core/di/providers.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../data/parsers/chrome_csv_parser.dart';
@@ -11,8 +12,10 @@ import '../../data/parsers/firefox_csv_parser.dart';
 import '../../data/parsers/generic_json_parser.dart';
 import '../../data/parsers/keepass_xml_parser.dart';
 import '../../data/parsers/lastpass_csv_parser.dart';
+import '../../data/vault_backup.dart';
 
 enum ImportFormat {
+  backup,
   chromeCSV,
   firefoxCSV,
   lastPassCSV,
@@ -28,9 +31,17 @@ class ImportScreen extends ConsumerStatefulWidget {
 }
 
 class _ImportScreenState extends ConsumerState<ImportScreen> {
-  ImportFormat _selectedFormat = ImportFormat.chromeCSV;
+  ImportFormat _selectedFormat = ImportFormat.backup;
   PlatformFile? _selectedFile;
   bool _isImporting = false;
+  bool _isPicking = false;
+  final _backupPassword = TextEditingController();
+
+  @override
+  void dispose() {
+    _backupPassword.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +50,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Import Passwords'),
+        title: const Text('Import or Restore'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
@@ -61,7 +72,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        'Import passwords from other password managers or browsers',
+                        'Restore a MultiVault backup or import passwords from another app',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colorScheme.onPrimaryContainer,
                         ),
@@ -79,50 +90,20 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
-            SegmentedButton<ImportFormat>(
-              segments: const [
-                ButtonSegment(
-                  value: ImportFormat.chromeCSV,
-                  label: Text('Chrome'),
-                  icon: Icon(Icons.chrome_reader_mode),
-                ),
-                ButtonSegment(
-                  value: ImportFormat.firefoxCSV,
-                  label: Text('Firefox'),
-                  icon: Icon(Icons.web),
-                ),
+            DropdownButtonFormField<ImportFormat>(
+              initialValue: _selectedFormat,
+              items: [
+                for (final format in ImportFormat.values)
+                  DropdownMenuItem(
+                    value: format,
+                    child: Text(_getFormatName(format)),
+                  ),
               ],
-              selected: {_selectedFormat},
-              onSelectionChanged: (Set<ImportFormat> newSelection) {
+              onChanged: _isImporting || _isPicking ? null : (format) {
+                if (format == null) return;
+                _backupPassword.clear();
                 setState(() {
-                  _selectedFormat = newSelection.first;
-                  _selectedFile = null;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<ImportFormat>(
-              segments: const [
-                ButtonSegment(
-                  value: ImportFormat.lastPassCSV,
-                  label: Text('LastPass'),
-                  icon: Icon(Icons.vpn_key),
-                ),
-                ButtonSegment(
-                  value: ImportFormat.keepassXML,
-                  label: Text('KeePass'),
-                  icon: Icon(Icons.lock),
-                ),
-                ButtonSegment(
-                  value: ImportFormat.json,
-                  label: Text('JSON'),
-                  icon: Icon(Icons.code),
-                ),
-              ],
-              selected: {_selectedFormat},
-              onSelectionChanged: (Set<ImportFormat> newSelection) {
-                setState(() {
-                  _selectedFormat = newSelection.first;
+                  _selectedFormat = format;
                   _selectedFile = null;
                 });
               },
@@ -158,7 +139,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                             Text(
                               'Tap to browse files',
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurface.withOpacity(0.6),
+                                color: colorScheme.onSurface.withValues(alpha: 0.6),
                               ),
                             ),
                           ],
@@ -191,14 +172,14 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                                     Text(
                                       _formatFileSize(_selectedFile!.size),
                                       style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colorScheme.onSurface.withOpacity(0.6),
+                                        color: colorScheme.onSurface.withValues(alpha: 0.6),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               IconButton(
-                                onPressed: () {
+                                onPressed: _isImporting || _isPicking ? null : () {
                                   setState(() => _selectedFile = null);
                                 },
                                 icon: const Icon(Icons.close),
@@ -207,7 +188,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                           ),
                           const SizedBox(height: 16),
                           FilledButton.tonalIcon(
-                            onPressed: _pickFile,
+                            onPressed: _isImporting || _isPicking ? null : _pickFile,
                             icon: const Icon(Icons.upload_file),
                             label: const Text('Change File'),
                           ),
@@ -219,7 +200,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
             // Import Instructions
             Card(
-              color: colorScheme.surfaceVariant,
+              color: colorScheme.surfaceContainerHighest,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -253,9 +234,19 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             ),
             const SizedBox(height: 32),
 
+            if (_selectedFormat == ImportFormat.backup) ...[
+              TextField(
+                controller: _backupPassword,
+                obscureText: true,
+                enabled: !_isImporting,
+                decoration: const InputDecoration(labelText: 'Backup password'),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             // Import Button
             FilledButton.icon(
-              onPressed: _selectedFile == null || _isImporting ? null : _importFile,
+              onPressed: _selectedFile == null || _isImporting || _isPicking ? null : _importFile,
               icon: _isImporting
                   ? const SizedBox(
                       width: 20,
@@ -263,7 +254,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.file_download),
-              label: Text(_isImporting ? 'Importing...' : 'Import Passwords'),
+              label: Text(_isImporting ? 'Importing...' : 'Import or Restore'),
             ),
           ],
         ),
@@ -272,33 +263,42 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   }
 
   Future<void> _pickFile() async {
+    setState(() => _isPicking = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: _getAllowedExtensions(_selectedFormat),
-      );
-
-      if (result != null && result.files.isNotEmpty) {
-        setState(() {
-          _selectedFile = result.files.first;
-        });
+      // Android's MIME map does not recognize MultiVault's custom extension.
+      final useAnyFile = Platform.isAndroid && _selectedFormat == ImportFormat.backup;
+      final result = await runVaultFileDialog(ref, () => FilePicker.platform.pickFiles(
+        type: useAnyFile ? FileType.any : FileType.custom,
+        allowedExtensions: useAnyFile ? null : _getAllowedExtensions(_selectedFormat),
+      ));
+      if (mounted && result != null) {
+        setState(() => _selectedFile = result.files.single);
       }
-    } catch (e) {
-      if (mounted) {
-        context.showSnackBar('Failed to pick file: $e', isError: true);
-      }
+    } catch (_) {
+      if (mounted) context.showSnackBar('Could not open the file picker.', isError: true);
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
     }
   }
 
   Future<void> _importFile() async {
-    if (_selectedFile == null) return;
+    final selectedFile = _selectedFile;
+    final format = _selectedFormat;
+    final password = _backupPassword.text;
+    if (selectedFile == null || _isImporting || _isPicking) return;
+    if (format == ImportFormat.backup && password.isEmpty) {
+      context.showSnackBar('Enter the backup password.', isError: true);
+      return;
+    }
 
     setState(() => _isImporting = true);
 
     try {
       // Validate file size (max 50 MB)
-      const maxFileSize = 50 * 1024 * 1024; // 50 MB
-      if (_selectedFile!.size > maxFileSize) {
+      final filePath = selectedFile.path;
+      if (filePath == null) throw const FormatException('File path is unavailable');
+      final file = File(filePath);
+      if (await file.length() > VaultBackup.maxBytes) {
         if (mounted) {
           context.showSnackBar(
             'File too large. Maximum size is 50 MB',
@@ -308,15 +308,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         return;
       }
 
-      // Read file content
-      final filePath = _selectedFile!.path;
-      if (filePath == null) {
-        throw Exception('File path not available');
-      }
-
       // Validate file extension
-      final extension = filePath.split('.').last.toLowerCase();
-      final allowedExtensions = _getAllowedExtensions(_selectedFormat);
+      final extension = selectedFile.name.split('.').last.toLowerCase();
+      final allowedExtensions = _getAllowedExtensions(format);
       if (!allowedExtensions.contains(extension)) {
         if (mounted) {
           context.showSnackBar(
@@ -327,10 +321,41 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         return;
       }
 
-      final content = await File(filePath).readAsString();
+      if (!mounted) return;
+      if (format == ImportFormat.backup) {
+        final db = ref.read(appDatabaseProvider);
+        if (db == null) throw StateError('Vault is locked');
+        final backup = VaultBackup(ref.read(encryptionServiceProvider));
+        final bytes = await file.readAsBytes();
+        if (extension != 'mvbackup') {
+          final entries = await backup.readLegacyPasswords(password, bytes);
+          if (!mounted) return;
+          final imported = await ref.read(vaultRepositoryProvider).importEntries(entries);
+          if (!mounted) return;
+          _backupPassword.clear();
+          context.showSnackBar('Imported $imported passwords from the legacy export');
+          Navigator.of(context).pop();
+          return;
+        }
+        await backup.restore(db, () {
+          final key = mounted ? ref.read(encryptionKeyProvider) : null;
+          if (key == null) throw StateError('Vault is locked');
+          return key;
+        }, password, bytes);
+        if (mounted) {
+          _backupPassword.clear();
+          context.showSnackBar('Vault restored');
+          Navigator.of(context).pop();
+        }
+        return;
+      }
+
+      final content = await file.readAsString();
+      if (!mounted) return;
 
       // Parse based on selected format
-      final entries = switch (_selectedFormat) {
+      final entries = switch (format) {
+        ImportFormat.backup => throw StateError('Backup already handled'),
         ImportFormat.chromeCSV => ChromeCsvParser().parse(content),
         ImportFormat.firefoxCSV => FirefoxCsvParser().parse(content),
         ImportFormat.lastPassCSV => LastpassCsvParser().parse(content),
@@ -374,10 +399,19 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           ),
         );
       }
-    } catch (e) {
-      // Don't expose sensitive error details
+    } on VaultBackupNeedsEmptyVault {
       if (mounted) {
-        context.showSnackBar('Import failed. Please try again.', isError: true);
+        context.showSnackBar('Restore requires an empty vault.', isError: true);
+      }
+    } catch (_) {
+      // Avoid exposing sensitive error details
+      if (mounted) {
+        context.showSnackBar(
+          format == ImportFormat.backup
+              ? 'Restore failed. Check the backup file and password.'
+              : 'Import failed. Please try again.',
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {
@@ -388,12 +422,14 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   List<String> _getAllowedExtensions(ImportFormat format) {
     switch (format) {
+      case ImportFormat.backup:
+        return ['mvbackup', 'enc', 'json'];
       case ImportFormat.chromeCSV:
       case ImportFormat.firefoxCSV:
       case ImportFormat.lastPassCSV:
         return ['csv'];
       case ImportFormat.keepassXML:
-        return ['xml', 'kdbx'];
+        return ['xml'];
       case ImportFormat.json:
         return ['json'];
     }
@@ -401,6 +437,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   String _getFormatName(ImportFormat format) {
     switch (format) {
+      case ImportFormat.backup:
+        return 'MultiVault Backup';
       case ImportFormat.chromeCSV:
         return 'Chrome';
       case ImportFormat.firefoxCSV:
@@ -416,6 +454,8 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
 
   String _getInstructions(ImportFormat format) {
     switch (format) {
+      case ImportFormat.backup:
+        return 'A .mvbackup file restores all vault records into an empty vault. Older encrypted .enc and .json exports import password records only.';
       case ImportFormat.chromeCSV:
         return '1. Open Chrome and go to chrome://password-manager/settings\n'
             '2. Click "Export passwords"\n'
@@ -431,7 +471,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       case ImportFormat.keepassXML:
         return '1. Open your KeePass database\n'
             '2. Go to File > Export\n'
-            '3. Choose XML or KDBX format and save';
+            '3. Choose XML format and save';
       case ImportFormat.json:
         return 'Import passwords from a JSON file exported from MultiVault';
     }

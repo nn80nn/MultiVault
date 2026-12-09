@@ -23,6 +23,7 @@ class AppConstants {
   static const String ssSalt = 'mv_salt';
   static const String ssVerifyHash = 'mv_verify_hash';
   static const String ssIterations = 'mv_iterations';
+  static const String ssVaultCredentials = 'mv_vault_credentials';
   static const String ssBioKey = 'mv_bio_key';
   static const String ssDbKey = 'mv_db_key';
   static const String ssMasterConfigured = 'mv_master_configured';

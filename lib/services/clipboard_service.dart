@@ -1,66 +1,48 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// Service for secure clipboard operations
-///
-/// SECURITY LIMITATIONS:
-/// 1. Android Keyboard History:
-///    - Many keyboards (Gboard, SwiftKey) maintain clipboard history
-///    - This service CANNOT prevent keyboards from saving clipboard data
-///    - Android 13+ has setSensitiveContent() but Flutter doesn't expose it yet
-///    - Recommendation: Warn users to disable clipboard history in keyboard settings
-///
-/// 2. Clipboard Managers:
-///    - Third-party clipboard managers can still capture data
-///    - Auto-clear helps but doesn't prevent initial capture
-///
-/// 3. Other Apps:
-///    - Any app can read clipboard at any time
-///    - No permission required on most Android versions
-///
-/// MITIGATION:
-/// - Auto-clear clipboard after configurable timeout (default 30s)
-/// - Show snackbar reminder that password was copied
-/// - Document limitations in user guide
+/// Copies vault data and clears it after the configured delay when readable.
 class ClipboardService {
+  static const _androidClipboard = MethodChannel('com.multivault/clipboard');
+
   Timer? _clearTimer;
-  int _clearAfterSeconds;
+  String? _copiedText;
+  int _copyVersion = 0;
+  int clearAfterSeconds;
 
-  ClipboardService({int clearAfterSeconds = 30})
-      : _clearAfterSeconds = clearAfterSeconds;
+  ClipboardService({this.clearAfterSeconds = 30});
 
-  set clearAfterSeconds(int value) => _clearAfterSeconds = value;
-
-  /// Copies text to clipboard and schedules automatic clearing
-  ///
-  /// SECURITY WARNING: This does NOT prevent:
-  /// - Keyboard clipboard history (Gboard, SwiftKey, etc.)
-  /// - Third-party clipboard managers
-  /// - Other apps from reading clipboard immediately
-  ///
-  /// The text will be automatically cleared after [_clearAfterSeconds] seconds,
-  /// but data may have already been captured by keyboard/other apps.
   Future<void> copyAndScheduleClear(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
-
-    // Cancel any existing timer
+    final version = ++_copyVersion;
     _clearTimer?.cancel();
+    _copiedText = null;
+    if (Platform.isAndroid) {
+      await _androidClipboard.invokeMethod<void>('copySensitiveText', text);
+    } else {
+      await Clipboard.setData(ClipboardData(text: text));
+    }
+    if (version != _copyVersion) return;
 
-    // Schedule clipboard clearing
-    _clearTimer = Timer(Duration(seconds: _clearAfterSeconds), () async {
-      await Clipboard.setData(const ClipboardData(text: ''));
+    _copiedText = text;
+    _clearTimer = Timer(Duration(seconds: clearAfterSeconds), () async {
+      try {
+        final data = await Clipboard.getData(Clipboard.kTextPlain);
+        if (version == _copyVersion && data?.text == _copiedText) {
+          await Clipboard.setData(const ClipboardData(text: ''));
+        }
+      } on PlatformException {
+        // Clipboard access may be restricted while the app is in background.
+      } finally {
+        if (version == _copyVersion) _copiedText = null;
+      }
     });
   }
 
-  /// Immediately clears clipboard and cancels any pending auto-clear
-  Future<void> clearNow() async {
-    _clearTimer?.cancel();
-    await Clipboard.setData(const ClipboardData(text: ''));
-  }
-
   void dispose() {
+    _copyVersion++;
     _clearTimer?.cancel();
+    _copiedText = null;
   }
 }
-

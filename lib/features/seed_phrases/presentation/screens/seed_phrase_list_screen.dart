@@ -1,3 +1,4 @@
+import 'package:multivault/core/theme/shell_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -81,9 +82,9 @@ class SeedPhraseListScreen extends ConsumerWidget {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: ShellAddButton(
+        tooltip: 'Add seed phrase',
         onPressed: () => context.push('/seeds/new'),
-        child: const Icon(Icons.add),
       ),
     );
   }

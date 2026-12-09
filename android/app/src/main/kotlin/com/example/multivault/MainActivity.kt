@@ -1,34 +1,56 @@
 package com.example.multivault
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
+import android.os.PersistableBundle
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
-import android.view.autofill.AutofillManager
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
-    private val SCREEN_SECURITY_CHANNEL = "com.multivault/screen_security"
+class MainActivity : FlutterFragmentActivity() {
     private val AUTOFILL_CHANNEL = "com.multivault/autofill"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREEN_SECURITY_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "enableSecure" -> {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    result.success(true)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.multivault/clipboard")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "copySensitiveText") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
                 }
-                "disableSecure" -> {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    result.success(true)
+                val text = call.arguments as? String
+                if (text == null) {
+                    result.error("INVALID_TEXT", "Expected clipboard text", null)
+                    return@setMethodCallHandler
                 }
-                else -> result.notImplemented()
+                val clip = ClipData.newPlainText("MultiVault", text)
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                if (clipboard == null) {
+                    result.error("NO_CLIPBOARD", "Clipboard is unavailable", null)
+                } else {
+                    clipboard.setPrimaryClip(clip)
+                    result.success(null)
+                }
             }
-        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUTOFILL_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -37,16 +59,12 @@ class MainActivity : FlutterActivity() {
                         val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
                             data = android.net.Uri.parse("package:$packageName")
                         }
-                        startActivity(intent)
-                        result.success(true)
-                    } else {
-                        result.error("UNSUPPORTED", "Autofill requires Android 8.0+", null)
-                    }
-                }
-                "isAutofillProvider" -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val afm = getSystemService(AutofillManager::class.java)
-                        result.success(afm?.hasEnabledAutofillServices() ?: false)
+                        try {
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: ActivityNotFoundException) {
+                            result.success(false)
+                        }
                     } else {
                         result.success(false)
                     }
