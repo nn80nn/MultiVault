@@ -36,6 +36,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   bool _hasLowercase = false;
   bool _hasDigit = false;
   bool _hasSpecialChar = false;
+  bool _notCommon = false;
 
   @override
   void initState() {
@@ -58,8 +59,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _hasUppercase = password.contains(RegExp(r'[A-Z]'));
       _hasLowercase = password.contains(RegExp(r'[a-z]'));
       _hasDigit = password.contains(RegExp(r'[0-9]'));
-      _hasSpecialChar = password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'));
+      _hasSpecialChar =
+          PasswordStrengthCalculator.getRequirementStatus(password)['hasSymbol']!;
 
+      _notCommon = password.isNotEmpty &&
+          !PasswordStrengthCalculator.isCommonPattern(password);
       _passwordStrength = PasswordStrengthCalculator.evaluate(password);
     });
   }
@@ -69,7 +73,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _hasUppercase &&
       _hasLowercase &&
       _hasDigit &&
-      _hasSpecialChar;
+      _hasSpecialChar &&
+      _notCommon;
 
   bool get _passwordsMatch =>
       _passwordController.text.isNotEmpty &&
@@ -259,6 +264,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   _buildRequirementItem(
                     'One special character',
                     _hasSpecialChar,
+                  ),
+                  const SizedBox(height: 8),
+                  _buildRequirementItem(
+                    'Not a common password',
+                    _notCommon,
                   ),
                 ],
               ),

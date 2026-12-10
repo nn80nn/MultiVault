@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/auth/data/datasources/secure_storage_datasource.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
+import '../../features/auth/domain/login_throttle.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/breach_check/data/datasources/hibp_api_datasource.dart';
 import '../../features/breach_check/data/repositories/breach_check_repository_impl.dart';
@@ -59,6 +60,24 @@ final secureStorageDatasourceProvider =
     Provider<SecureStorageDatasource>((ref) {
   return SecureStorageDatasource();
 });
+
+final loginThrottleProvider = Provider<LoginThrottle>((ref) {
+  return LoginThrottle(
+    _SecureThrottleStore(ref.read(secureStorageDatasourceProvider)),
+  );
+});
+
+class _SecureThrottleStore implements ThrottleStore {
+  _SecureThrottleStore(this._storage);
+  final SecureStorageDatasource _storage;
+
+  @override
+  Future<String?> read() => _storage.getLoginThrottle();
+  @override
+  Future<void> write(String value) => _storage.setLoginThrottle(value);
+  @override
+  Future<void> clear() => _storage.deleteLoginThrottle();
+}
 
 // Database (StateProvider so setup flow can set it at runtime)
 final appDatabaseProvider = StateProvider<AppDatabase?>((ref) => null);

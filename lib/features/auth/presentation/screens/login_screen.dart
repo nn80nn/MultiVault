@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../../core/theme/vault_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:local_auth/local_auth.dart';
 import '../../../../bootstrap.dart';
 import '../../../../core/di/providers.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../domain/login_throttle.dart';
 import '../widgets/biometric_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -21,6 +24,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   int _failedAttempts = 0;
+  Duration _lockRemaining = Duration.zero;
+  Timer? _lockTimer;
   bool _isBiometricAvailable = false;
   List<BiometricType> _availableBiometrics = [];
 
@@ -28,10 +33,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void initState() {
     super.initState();
     _checkBiometricAvailability();
+    _restoreThrottle();
   }
 
   @override
   void dispose() {
+    _lockTimer?.cancel();
     _passwordController.dispose();
     super.dispose();
   }
@@ -83,8 +90,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  bool get _isLockedOut => _lockRemaining > Duration.zero;
+
+  /// Reads the persisted failure count, so restarting the app does not
+  /// reset the counter or end a lockout early.
+  Future<void> _restoreThrottle() async {
+    final throttle = ref.read(loginThrottleProvider);
+    final state = await throttle.load();
+    if (!mounted) return;
+    setState(() => _failedAttempts = state.failures);
+    _startLockCountdown(throttle.remaining(state));
+  }
+
+  void _startLockCountdown(Duration remaining) {
+    _lockTimer?.cancel();
+    setState(() => _lockRemaining = remaining);
+    if (remaining <= Duration.zero) return;
+    final until = DateTime.now().add(remaining);
+    _lockTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final left = until.difference(DateTime.now());
+      if (!mounted) return timer.cancel();
+      if (left <= Duration.zero) {
+        timer.cancel();
+        setState(() => _lockRemaining = Duration.zero);
+      } else {
+        setState(() => _lockRemaining = left);
+      }
+    });
+  }
+
+  static String _formatWait(Duration d) {
+    final minutes = d.inMinutes;
+    final seconds = d.inSeconds % 60;
+    return minutes > 0
+        ? '$minutes:${seconds.toString().padLeft(2, '0')}'
+        : '${d.inSeconds} s';
+  }
+
   Future<void> _handlePasswordLogin() async {
-    if (_isLoading || !_formKey.currentState!.validate()) {
+    if (_isLoading || _isLockedOut || !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -99,31 +143,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
 
       if (derivedKey == null) {
+        final throttle = ref.read(loginThrottleProvider);
+        final state = await throttle.recordFailure();
         if (!mounted) return;
-        setState(() => _failedAttempts++);
-
-        if (mounted) {
-          context.showSnackBar(
-            'Incorrect password. Attempt $_failedAttempts of 5',
-            isError: true,
-          );
-        }
-
-        // Lock out after 5 failed attempts
-        if (_failedAttempts >= 5) {
-          if (mounted) {
-            context.showSnackBar(
-              'Too many failed attempts. Please try again later.',
-              isError: true,
-            );
-          }
-          await Future.delayed(const Duration(seconds: 30));
-          if (mounted) {
-            setState(() => _failedAttempts = 0);
-          }
-        }
+        setState(() => _failedAttempts = state.failures);
+        final wait = throttle.remaining(state);
+        _startLockCountdown(wait);
+        context.showSnackBar(
+          wait > Duration.zero
+              ? 'Too many failed attempts. Try again in ${_formatWait(wait)}.'
+              : 'Incorrect password. Attempt ${state.failures} of '
+                  '${LoginThrottle.freeAttempts}',
+          isError: true,
+        );
         return;
       }
+      await ref.read(loginThrottleProvider).reset();
 
       // Validate key BEFORE opening the database to prevent a native crash
       final encryptionService = ref.read(encryptionServiceProvider);
@@ -195,6 +230,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
 
       await unlockVault(ref, storedKey);
+      await ref.read(loginThrottleProvider).reset();
     } catch (_) {
       if (mounted) {
         context.showSnackBar(
@@ -299,7 +335,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Failed attempts: $_failedAttempts of 5',
+                        _isLockedOut
+                            ? 'Too many failed attempts. Try again in '
+                                '${_formatWait(_lockRemaining)}.'
+                            : 'Failed attempts: $_failedAttempts of '
+                                '${LoginThrottle.freeAttempts}',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onErrorContainer,
                           fontWeight: FontWeight.w500,
@@ -314,7 +354,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             TextFormField(
               controller: _passwordController,
               obscureText: _obscurePassword,
-              enabled: !_isLoading,
+              enabled: !_isLoading && !_isLockedOut,
               decoration: InputDecoration(
                 labelText: 'Master Password',
                 prefixIcon: const Icon(Icons.lock_outline),
@@ -342,7 +382,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
             // Unlock Button
             FilledButton(
-              onPressed: _isLoading ? null : _handlePasswordLogin,
+              onPressed:
+                  _isLoading || _isLockedOut ? null : _handlePasswordLogin,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),

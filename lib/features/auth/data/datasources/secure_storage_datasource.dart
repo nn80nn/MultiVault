@@ -87,6 +87,13 @@ class SecureStorageDatasource {
   Future<void> setMasterConfigured(bool value) => _storage.write(
       key: AppConstants.ssMasterConfigured, value: value.toString());
 
+  Future<String?> getLoginThrottle() =>
+      _storage.read(key: AppConstants.ssLoginThrottle);
+  Future<void> setLoginThrottle(String value) =>
+      _storage.write(key: AppConstants.ssLoginThrottle, value: value);
+  Future<void> deleteLoginThrottle() =>
+      _storage.delete(key: AppConstants.ssLoginThrottle);
+
   Future<void> deleteAll() async {
     await _storage.deleteAll();
     await _biometricStorage.deleteAll();

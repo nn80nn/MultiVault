@@ -27,6 +27,7 @@ class AppConstants {
   static const String ssBioKey = 'mv_bio_key';
   static const String ssDbKey = 'mv_db_key';
   static const String ssMasterConfigured = 'mv_master_configured';
+  static const String ssLoginThrottle = 'mv_login_throttle';
 
   // Failed login
   static const int maxFailedAttempts = 5;
