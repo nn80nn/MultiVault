@@ -39,9 +39,37 @@ TurtleVault stores vault data locally and works without an account. Website
 icons and font downloads can make network requests. Covered data and
 destinations are described under Network Transparency.
 
+## Join the beta on Google Play
+
+TurtleVault is in closed testing on Google Play, and every tester helps it
+reach a public release. Joining takes two minutes:
+
+1. Join the testers group with your Google account:
+   **<https://groups.google.com/g/turtlevault-testers>**
+2. Open the opt-in page with the **same** account and tap *Become a tester*:
+   **<https://play.google.com/apps/testing/dev.nn80nn.turtlevault>**
+3. Install TurtleVault from Google Play:
+   <https://play.google.com/store/apps/details?id=dev.nn80nn.turtlevault>
+
+Please keep the app installed for at least 14 days: Google Play requires a
+continuous test period before the public release. Bugs and ideas go to
+[GitHub Issues](https://github.com/nn80nn/MultiVault/issues).
+
+<details>
+<summary>По-русски</summary>
+
+TurtleVault проходит закрытое тестирование в Google Play. Чтобы присоединиться:
+вступите в [группу тестировщиков](https://groups.google.com/g/turtlevault-testers),
+затем под тем же Google-аккаунтом откройте
+[страницу тестирования](https://play.google.com/apps/testing/dev.nn80nn.turtlevault),
+нажмите «Стать тестировщиком» и установите приложение из Google Play.
+Пожалуйста, не удаляйте его хотя бы 14 дней. Ошибки и идеи —
+в [Issues](https://github.com/nn80nn/MultiVault/issues).
+</details>
+
 ## Download
 
-- **Google Play:** coming soon
+- **Google Play:** closed beta, see above
 - **APK:** [GitHub Releases](https://github.com/nn80nn/MultiVault/releases/latest), with a SHA-256 checksum next to each file
 - **Privacy policy:** <https://nn80nn.github.io/MultiVault/privacy-policy.html>
 
