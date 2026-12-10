@@ -61,7 +61,7 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
                   });
                 },
               )
-            : const Text('Multivault'),
+            : const Text('TurtleVault'),
         actions: [
           IconButton(
             tooltip: _isSearching ? 'Close search' : 'Search passwords',

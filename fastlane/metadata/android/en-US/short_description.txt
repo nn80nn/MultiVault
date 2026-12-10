@@ -1,0 +1,1 @@
+Offline password manager: encrypted vault, autofill, 2FA codes. No cloud.

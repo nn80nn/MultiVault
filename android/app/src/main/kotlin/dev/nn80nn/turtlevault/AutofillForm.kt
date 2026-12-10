@@ -1,4 +1,4 @@
-package com.example.multivault
+package dev.nn80nn.turtlevault
 
 import android.app.assist.AssistStructure
 import android.content.Context

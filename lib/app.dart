@@ -82,7 +82,7 @@ class _MultivaultAppState extends ConsumerState<MultivaultApp>
     return Listener(
       onPointerDown: (_) => _autoLockService?.resetTimer(),
       child: MaterialApp.router(
-        title: 'Multivault',
+        title: 'TurtleVault',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,

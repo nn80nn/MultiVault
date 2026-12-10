@@ -8,7 +8,7 @@
 PRODUCT_NAME = multivault
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.multivault
+PRODUCT_BUNDLE_IDENTIFIER = dev.nn80nn.turtlevault
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.

@@ -1,4 +1,4 @@
-package com.example.multivault
+package dev.nn80nn.turtlevault
 
 import android.app.PendingIntent
 import android.content.Intent

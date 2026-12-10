@@ -70,16 +70,11 @@ jobs:
       - name: Build and verify the signed APK
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          ORG_GRADLE_PROJECT_multiVaultApplicationId: ${{ vars.ANDROID_APPLICATION_ID }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [[ ! "$ORG_GRADLE_PROJECT_multiVaultApplicationId" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ || "$ORG_GRADLE_PROJECT_multiVaultApplicationId" == com.example.multivault ]]; then
-            echo "::error::Set the ANDROID_APPLICATION_ID repository variable to the permanent Android application ID."
-            exit 1
-          fi
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Set the $name repository secret."
@@ -118,7 +113,7 @@ jobs:
           unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
 
           flutter build apk --release --no-pub
-          apk="MultiVault-${RELEASE_TAG}.apk"
+          apk="TurtleVault-${RELEASE_TAG}.apk"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "dist/$apk"
@@ -127,7 +122,7 @@ jobs:
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: multivault-android-release
+          name: turtlevault-android-release
           path: dist/
           if-no-files-found: error
 
@@ -140,7 +135,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: multivault-android-release
+          name: turtlevault-android-release
           path: dist
 
       - name: Publish to GitHub Releases
@@ -150,7 +145,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          apk="MultiVault-${RELEASE_TAG}.apk"
+          apk="TurtleVault-${RELEASE_TAG}.apk"
           sha256sum --check "$apk.sha256"
 
           if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft'); then
@@ -159,7 +154,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes --title "MultiVault $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes --title "TurtleVault $RELEASE_TAG"
           fi
 
           gh release upload "$RELEASE_TAG" "$apk" "$apk.sha256" --clobber

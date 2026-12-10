@@ -72,7 +72,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        'Restore a MultiVault backup or import passwords from another app',
+                        'Restore a TurtleVault backup or import passwords from another app',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colorScheme.onPrimaryContainer,
                         ),
@@ -265,7 +265,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   Future<void> _pickFile() async {
     setState(() => _isPicking = true);
     try {
-      // Android's MIME map does not recognize MultiVault's custom extension.
+      // Android's MIME map does not recognize TurtleVault's custom extension.
       final useAnyFile = Platform.isAndroid && _selectedFormat == ImportFormat.backup;
       final result = await runVaultFileDialog(ref, () => FilePicker.platform.pickFiles(
         type: useAnyFile ? FileType.any : FileType.custom,
@@ -438,7 +438,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   String _getFormatName(ImportFormat format) {
     switch (format) {
       case ImportFormat.backup:
-        return 'MultiVault Backup';
+        return 'TurtleVault Backup';
       case ImportFormat.chromeCSV:
         return 'Chrome';
       case ImportFormat.firefoxCSV:
@@ -473,7 +473,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             '2. Go to File > Export\n'
             '3. Choose XML format and save';
       case ImportFormat.json:
-        return 'Import passwords from a JSON file exported from MultiVault';
+        return 'Import passwords from a JSON file exported from TurtleVault';
     }
   }
 

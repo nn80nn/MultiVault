@@ -51,8 +51,8 @@ class _AutofillScreenState extends ConsumerState<AutofillScreen> {
       if (mounted) {
         context.showSnackBar(
           _passwordSaved
-              ? 'Password saved. Open MultiVault if the form could not be filled.'
-              : 'MultiVault could not complete this Autofill request.',
+              ? 'Password saved. Open TurtleVault if the form could not be filled.'
+              : 'TurtleVault could not complete this Autofill request.',
           isError: true,
         );
       }
@@ -166,7 +166,7 @@ class _AutofillScreenState extends ConsumerState<AutofillScreen> {
     final generating = request.mode == AutofillMode.generate;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('MultiVault Autofill'),
+        title: const Text('TurtleVault Autofill'),
         leading: IconButton(
           tooltip: 'Cancel',
           onPressed: _busy ? null : () => _act(_session.cancel),
@@ -222,7 +222,7 @@ class _AutofillScreenState extends ConsumerState<AutofillScreen> {
               decoration: InputDecoration(
                 labelText: 'Username (optional)',
                 helperText: generating
-                    ? 'Saved with the password in MultiVault'
+                    ? 'Saved with the password in TurtleVault'
                     : null,
               ),
             ),

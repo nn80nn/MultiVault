@@ -1,6 +1,8 @@
-# MultiVault
+# TurtleVault
 
-A secure, privacy-focused password manager built with Flutter. MultiVault implements production-grade cryptography and security best practices to protect your sensitive data.
+<p align="center"><img src="screenshots/overview.png" alt="TurtleVault screenshots: unlock, vault list, entry with 2FA code, password generator" width="900"></p>
+
+A secure, privacy-focused password manager built with Flutter. TurtleVault implements production-grade cryptography and security best practices to protect your sensitive data.
 
 ## Features
 
@@ -33,9 +35,23 @@ A secure, privacy-focused password manager built with Flutter. MultiVault implem
 
 ### Privacy
 
-MultiVault stores vault data locally and works without an account. Website
+TurtleVault stores vault data locally and works without an account. Website
 icons and font downloads can make network requests. Covered data and
 destinations are described under Network Transparency.
+
+## Download
+
+- **Google Play:** coming soon
+- **APK:** [GitHub Releases](https://github.com/nn80nn/MultiVault/releases/latest), with a SHA-256 checksum next to each file
+- **Privacy policy:** <https://nn80nn.github.io/MultiVault/privacy-policy.html>
+
+The Google Play build and the GitHub APK are signed with different keys
+(Google re-signs Play builds with its app signing key), so one cannot be
+installed over the other. Pick one source and stay with it.
+
+| Unlock | Vault | Entry with 2FA | Generator | Health | Seed phrases |
+|---|---|---|---|---|---|
+| ![](screenshots/1-unlock.png) | ![](screenshots/2-vault.png) | ![](screenshots/3-entry-2fa.png) | ![](screenshots/4-generator.png) | ![](screenshots/5-health.png) | ![](screenshots/6-seed-phrases.png) |
 
 ## Installation
 
@@ -48,8 +64,8 @@ destinations are described under Network Transparency.
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/multivault.git
-cd multivault
+git clone https://github.com/nn80nn/MultiVault.git
+cd MultiVault
 ```
 
 2. Install dependencies:
@@ -97,19 +113,19 @@ All sensitive fields (password, notes, custom fields) are encrypted with AES-256
 
 ### Android Autofill
 
-Choose MultiVault in **Settings → Android Autofill**. In an eligible sign-in
-form, tap **Fill with MultiVault**, unlock the vault and select a matching
+Choose TurtleVault in **Settings → Android Autofill**. In an eligible sign-in
+form, tap **Fill with TurtleVault**, unlock the vault and select a matching
 login. Supported keyboards can show the same suggestion inline on Android 11
 or later.
 
-For a new-password field, choose **Generate password · MultiVault** and then
+For a new-password field, choose **Generate password · TurtleVault** and then
 **Generate, save and fill**. The password is saved first, with the username
-shown in MultiVault. The form's new-password and recognized confirmation
+shown in TurtleVault. The form's new-password and recognized confirmation
 fields are filled automatically.
 
 Native apps are matched by package and signing certificate. To add the first
 login for a native app, use Android's save prompt after signing in on Android
-9 or later, then confirm **Save login** in MultiVault. Website matching uses
+9 or later, then confirm **Save login** in TurtleVault. Website matching uses
 the exact HTTPS hostname supplied by a supported release-signed browser
 (Chrome, Firefox, Edge, Brave or Samsung Internet). The browser must use
 Android Autofill and provide the form's origin. Web matching requires
@@ -121,12 +137,12 @@ Use **Settings → Export / Backup** to save an encrypted `.mvbackup` file.
 It contains passwords, password history, categories, TOTP secrets and seed phrases.
 Keep the backup password available for recovery.
 
-To restore the backup on another device, create an empty MultiVault vault,
-then select **Settings → Import or Restore → MultiVault Backup**. Choose the file
+To restore the backup on another device, create an empty TurtleVault vault,
+then select **Settings → Import or Restore → TurtleVault Backup**. Choose the file
 and enter its backup password. Restoration replaces the default categories. Older encrypted exports with the `.enc` or `.json`
 extension can be imported as password records.
 
-CSV and JSON exports contain readable passwords. MultiVault asks for confirmation
+CSV and JSON exports contain readable passwords. TurtleVault asks for confirmation
 before saving either format. Browser CSV and KeePass XML files can be imported
 through **Import or Restore**.
 
@@ -230,8 +246,7 @@ When contributing, ensure:
 #### Android
 
 Use Flutter 3.38.9, JDK 17, Android SDK 36 and NDK 28.2.13676358.
-Set `multiVaultApplicationId` to the permanent Play application ID in your
-local Gradle properties. Create `android/key.properties` with `storeFile`,
+The application ID is `dev.nn80nn.turtlevault`. Create `android/key.properties` with `storeFile`,
 `storePassword`, `keyAlias` and `keyPassword` for the upload key. Keep the
 keystore and signing properties private.
 
@@ -242,11 +257,8 @@ flutter build appbundle --release
 
 #### GitHub Releases
 
-Set the repository variable `ANDROID_APPLICATION_ID` in **Settings → Secrets
-and variables → Actions**. Use the same application ID and signing key for
-every update distributed through GitHub Releases.
-
-Add these repository secrets in the same settings page:
+Add these repository secrets in **Settings → Secrets and variables → Actions**.
+Use the same signing key for every update distributed through GitHub Releases.
 
 | Secret | Value |
 | --- | --- |
@@ -291,7 +303,7 @@ flutter test integration_test/
 - Android biometric unlock uses the app's biometric prompt before reading
   its key from encrypted storage. The key is not bound to biometric
   authentication by an Android Keystore CryptoObject.
-- Third-party keyboards can retain clipboard text after MultiVault clears it.
+- Third-party keyboards can retain clipboard text after TurtleVault clears it.
 
 ## Dependencies
 
@@ -322,7 +334,7 @@ flutter test integration_test/
 
 MIT License
 
-Copyright (c) 2024 MultiVault
+Copyright (c) 2024 TurtleVault
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -344,7 +356,7 @@ SOFTWARE.
 
 ## Disclaimer
 
-MultiVault is provided as-is for personal use. While we implement industry-standard security practices, no password manager is 100% secure. Always:
+TurtleVault is provided as-is for personal use. While we implement industry-standard security practices, no password manager is 100% secure. Always:
 
 - Use a strong, unique master password
 - Keep your device secure with a lock screen

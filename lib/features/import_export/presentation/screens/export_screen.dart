@@ -314,8 +314,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       final extension = _getFileExtension(format);
       final writesViaPicker = Platform.isAndroid || Platform.isIOS;
       final path = await runVaultFileDialog(ref, () => FilePicker.platform.saveFile(
-        dialogTitle: 'Save MultiVault export',
-        fileName: 'multivault.$extension',
+        dialogTitle: 'Save TurtleVault export',
+        fileName: 'turtlevault.$extension',
         bytes: writesViaPicker ? bytes : null,
       ));
       if (path == null || !mounted) return;
@@ -376,7 +376,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   String _getFormatDescription(ExportFormat format) {
     switch (format) {
       case ExportFormat.encryptedJson:
-        return 'Includes passwords, history, categories, TOTP and seed phrases. Restore it in an empty MultiVault vault using the backup password.';
+        return 'Includes passwords, history, categories, TOTP and seed phrases. Restore it in an empty TurtleVault vault using the backup password.';
       case ExportFormat.csv:
         return 'Exports passwords as an unencrypted CSV file for other password managers.';
       case ExportFormat.json:

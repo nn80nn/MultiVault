@@ -125,6 +125,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
+      // Validate key BEFORE opening the database to prevent a native crash
+      final encryptionService = ref.read(encryptionServiceProvider);
+      final isKeyValid =
+          await validateDatabaseKey(encryptionService, derivedKey);
+      if (!isKeyValid) {
+        encryptionService.zeroMemory(derivedKey);
+        if (mounted) _showDatabaseResetDialog();
+        return;
+      }
+
       await unlockVault(ref, derivedKey);
       if (mounted) _passwordController.clear();
     } catch (_) {
@@ -174,6 +184,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
+      // Validate key BEFORE opening the database to prevent a native crash
+      final encryptionService = ref.read(encryptionServiceProvider);
+      final isKeyValid =
+          await validateDatabaseKey(encryptionService, storedKey);
+      if (!isKeyValid) {
+        encryptionService.zeroMemory(storedKey);
+        if (mounted) _showDatabaseResetDialog();
+        return;
+      }
+
       await unlockVault(ref, storedKey);
     } catch (_) {
       if (mounted) {
@@ -187,6 +207,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  /// Shows a dialog when the database cannot be decrypted with the current key.
+  /// Offers the user the option to reset the vault (delete all data).
+  void _showDatabaseResetDialog() {
+    showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.error_outline, size: 48, color: Colors.red),
+        title: const Text('Vault Access Error'),
+        content: const Text(
+          'The vault database cannot be decrypted with the current password. '
+          'This can happen when the app was re-installed or data was corrupted.\n\n'
+          'You can reset the vault to start fresh, but all stored passwords will be permanently deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reset Vault'),
+          ),
+        ],
+      ),
+    ).then((confirmed) async {
+      if (confirmed == true && mounted) {
+        await resetVault(ref.read(secureStorageDatasourceProvider));
+        if (mounted) {
+          ref.read(lockStatusProvider.notifier).state = LockStatus.setupRequired;
+        }
+      }
+    });
   }
 
   @override

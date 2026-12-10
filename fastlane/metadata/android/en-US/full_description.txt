@@ -1,0 +1,25 @@
+TurtleVault keeps your passwords in a vault that never leaves your phone. No account, no cloud sync, no ads, no analytics — just strong encryption and a tortoise that does not give up its shell.
+
+SECURITY
+• Encrypted database (SQLCipher) plus AES-256-GCM encryption of every secret field
+• Master password with PBKDF2-HMAC-SHA256 key derivation
+• Optional fingerprint / face unlock
+• Auto-lock when you leave the app
+• Screenshots and screen recording blocked
+• Copied passwords hidden from clipboard previews and cleared automatically
+• Excluded from Android cloud backups
+
+FEATURES
+• Android Autofill for apps and websites, including saving new logins
+• Two-factor codes (TOTP) right next to the login
+• Strong password and passphrase generator
+• Seed phrase storage for crypto wallets
+• Categories, favourites and fast search
+• Password health: find weak and reused passwords
+• Encrypted backups you can restore on a new phone
+• Import from Chrome, Firefox, LastPass, KeePass (XML) and JSON
+
+PRIVACY
+Your vault is stored only on your device. The app only goes online to fetch website icons and fonts, and never sends vault contents. Full details in the privacy policy.
+
+TurtleVault is open source: https://github.com/nn80nn/MultiVault

@@ -52,7 +52,7 @@ class SettingsScreen extends ConsumerWidget {
                     ListTile(
                       leading: const Icon(Icons.password_outlined),
                       title: const Text('Android Autofill'),
-                      subtitle: const Text('Choose MultiVault in system settings'),
+                      subtitle: const Text('Choose TurtleVault in system settings'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => _openAutofillSettings(context),
                     ),
@@ -153,7 +153,7 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () {
                       showLicensePage(
                         context: context,
-                        applicationName: 'MultiVault',
+                        applicationName: 'TurtleVault',
                         applicationVersion: '1.0.0',
                       );
                     },

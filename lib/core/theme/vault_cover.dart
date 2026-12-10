@@ -19,13 +19,17 @@ class VaultCover extends StatelessWidget {
                 children: [
                   ColoredBox(
                     color: Theme.of(context).colorScheme.secondaryContainer,
-                    child: const Tortoise(),
+                    // Keep the tortoise below the title in the top-left corner.
+                    child: const Padding(
+                      padding: EdgeInsets.only(top: 52),
+                      child: Tortoise(),
+                    ),
                   ),
                   Positioned(
                     top: 20,
                     left: 28,
                     child: Text(
-                      'Multivault',
+                      'TurtleVault',
                       style: TextStyle(
                         color: Theme.of(
                           context,

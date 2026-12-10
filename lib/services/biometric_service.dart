@@ -25,7 +25,7 @@ class BiometricService {
   }
 
   Future<bool> authenticate({
-    String reason = 'Authenticate to unlock Multivault',
+    String reason = 'Authenticate to unlock TurtleVault',
   }) async {
     try {
       return await _localAuth.authenticate(

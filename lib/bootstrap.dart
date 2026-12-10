@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/di/providers.dart';
+import 'features/auth/data/datasources/secure_storage_datasource.dart';
 import 'features/vault/data/database/app_database.dart';
+import 'services/encryption_service.dart';
 
 class BootstrapResult {
   final SharedPreferences prefs;
@@ -61,6 +63,22 @@ Future<T> runVaultFileDialog<T>(
   } finally {
     dialog.state = false;
   }
+}
+
+/// Returns true if the derived key can decrypt the existing database.
+/// Call this BEFORE [unlockVault] to prevent a native crash on HMAC failure.
+Future<bool> validateDatabaseKey(
+  EncryptionService encryptionService,
+  Uint8List derivedKey,
+) async {
+  final dbKey = encryptionService.getDatabaseKey(derivedKey);
+  return AppDatabase.validateKey(dbKey);
+}
+
+/// Deletes all vault data: database file + secure storage.
+Future<void> resetVault(SecureStorageDatasource storage) async {
+  await storage.deleteAll();
+  await AppDatabase.deleteFiles();
 }
 
 List<Override> createOverrides(BootstrapResult result) {

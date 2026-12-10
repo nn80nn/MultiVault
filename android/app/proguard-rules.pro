@@ -24,7 +24,7 @@
 -keepattributes SourceFile,LineNumberTable
 
 # Keep encryption-related classes from being optimized away
--keep class com.example.multivault.** { *; }
+-keep class dev.nn80nn.turtlevault.** { *; }
 
 # SQLCipher
 -keep class net.sqlcipher.** { *; }

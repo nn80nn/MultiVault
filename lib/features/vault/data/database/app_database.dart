@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
 import 'package:sqlite3/open.dart';
+import 'package:sqlite3/sqlite3.dart' as raw_sqlite3;
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/db_constants.dart';
@@ -100,6 +101,49 @@ class AppDatabase extends _$AppDatabase {
     } catch (_) {
       await database.close();
       rethrow;
+    }
+  }
+
+  /// Validates whether [encryptionKey] can decrypt the existing database file.
+  /// Returns true if the key is correct or if no database exists yet.
+  /// Must be called BEFORE [openEncrypted] to avoid a native crash on HMAC failure.
+  static Future<bool> validateKey(String encryptionKey) async {
+    final dbFolder = await getApplicationDocumentsDirectory();
+    final file = File(p.join(dbFolder.path, DbConstants.dbFileName));
+
+    if (!file.existsSync()) return true; // No DB yet — key will work on creation
+
+    // Load SQLCipher in this isolate for the test connection
+    if (Platform.isAndroid) {
+      open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
+    }
+
+    final db = raw_sqlite3.sqlite3.open(file.path);
+    // Without SQLCipher every key looks wrong. Throw instead of returning
+    // false, so the caller never offers to wipe a vault that is fine.
+    if (Platform.isAndroid && db.select('PRAGMA cipher_version').isEmpty) {
+      db.dispose();
+      throw StateError('SQLCipher is unavailable');
+    }
+    try {
+      db.execute("PRAGMA key = '$encryptionKey'");
+      // Reading sqlite_master forces page 1 decryption — fails instantly if key is wrong
+      db.select('SELECT count(*) FROM sqlite_master');
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      db.dispose();
+    }
+  }
+
+  /// Deletes the database file and its WAL/SHM companions.
+  static Future<void> deleteFiles() async {
+    final dbFolder = await getApplicationDocumentsDirectory();
+    final base = p.join(dbFolder.path, DbConstants.dbFileName);
+    for (final path in [base, '$base-wal', '$base-shm']) {
+      final f = File(path);
+      if (f.existsSync()) await f.delete();
     }
   }
 }

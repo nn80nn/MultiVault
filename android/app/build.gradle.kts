@@ -13,12 +13,11 @@ if (signingFile.isFile) {
     signingFile.inputStream().use { releaseSigning.load(it) }
 }
 
-val releaseApplicationId = providers.gradleProperty("multiVaultApplicationId").orNull
 val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
     .all { !releaseSigning.getProperty(it).isNullOrBlank() }
 
 android {
-    namespace = "com.example.multivault"
+    namespace = "dev.nn80nn.turtlevault"
     compileSdk = maxOf(36, flutter.compileSdkVersion)
     ndkVersion = "28.2.13676358"
 
@@ -32,7 +31,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = releaseApplicationId ?: "com.example.multivault"
+        applicationId = "dev.nn80nn.turtlevault"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -82,10 +81,6 @@ flutter {
 
 val checkReleaseConfiguration = tasks.register("checkReleaseConfiguration") {
     doLast {
-        check(!releaseApplicationId.isNullOrBlank() &&
-            releaseApplicationId != "com.example.multivault") {
-            "Set multiVaultApplicationId to the permanent Play application ID."
-        }
         check(hasUploadKey) {
             "Configure the upload key in android/key.properties before packaging a release."
         }
